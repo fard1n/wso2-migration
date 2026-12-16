@@ -1,0 +1,23 @@
+# Migration Chat Log
+
+This file records the decisions and understanding developed during the PESB-to-WSO2 migration discussion.
+
+## 2026-12-16
+
+- PESB was reviewed as the current integration architecture.
+- The comprehensive PESB technical documentation was compared with repository commit `110a890`.
+- The `wso2-docs` repository was reviewed as the target WSO2 platform documentation.
+- The Linux WSO2 path is active. The Windows path is deprecated archive material.
+- The target WSO2 platform is Ubuntu, NGINX, WSO2 API Manager 4.7, WSO2 MI 4.5, PostgreSQL, OpenSearch, and Fluent Bit.
+- PESB currently runs WSO2 API Manager and MI 4.3 as containers on one lab VM. The target architecture separates and clusters the runtimes.
+- WSO2 MI is an independent runtime. It can run on separate hosts from API Manager. The WSO2 documentation recommends a two-node MI cluster behind an external load balancer for high availability.
+- WSO2 certificate roles were clarified. `newkeystore.jks` protects internal WSO2 secrets, `tlskeystore.jks` provides HTTPS identity, and `client-truststore.jks` controls Java outbound trust.
+- The public `*.parspc.ir` certificate belongs on NGINX. It should not be placed in the WSO2 internal keystore.
+- PESB currently has public TLS at Caddy, imports the PARS CA for outbound trust, uses relaxed Caddy-to-APIM verification in Compose, and uses HTTP plus `X-Pesb-Internal-Key` between MI and the SQL adapter.
+- The migration goal is to keep PESB business integrations while adopting the stronger Linux WSO2 platform design.
+
+## 2026-12-17
+
+- Confirmed that `wso2-docs/AGENTS.md` defines Linux as the only live WSO2 path and Windows as deprecated archive material.
+- Confirmed that the certificate work should continue from the Linux documentation.
+
