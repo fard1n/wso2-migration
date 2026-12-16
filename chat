@@ -1,23 +1,107 @@
-# Migration Chat Log
+# Raw Chat Transcript
 
-This file records the decisions and understanding developed during the PESB-to-WSO2 migration discussion.
+Tool output, system instructions, credentials, and private tokens are excluded.
 
-## 2026-12-16
+## Repository review
 
-- PESB was reviewed as the current integration architecture.
-- The comprehensive PESB technical documentation was compared with repository commit `110a890`.
-- The `wso2-docs` repository was reviewed as the target WSO2 platform documentation.
-- The Linux WSO2 path is active. The Windows path is deprecated archive material.
-- The target WSO2 platform is Ubuntu, NGINX, WSO2 API Manager 4.7, WSO2 MI 4.5, PostgreSQL, OpenSearch, and Fluent Bit.
-- PESB currently runs WSO2 API Manager and MI 4.3 as containers on one lab VM. The target architecture separates and clusters the runtimes.
-- WSO2 MI is an independent runtime. It can run on separate hosts from API Manager. The WSO2 documentation recommends a two-node MI cluster behind an external load balancer for high availability.
-- WSO2 certificate roles were clarified. `newkeystore.jks` protects internal WSO2 secrets, `tlskeystore.jks` provides HTTPS identity, and `client-truststore.jks` controls Java outbound trust.
-- The public `*.parspc.ir` certificate belongs on NGINX. It should not be placed in the WSO2 internal keystore.
-- PESB currently has public TLS at Caddy, imports the PARS CA for outbound trust, uses relaxed Caddy-to-APIM verification in Compose, and uses HTTP plus `X-Pesb-Internal-Key` between MI and the SQL adapter.
-- The migration goal is to keep PESB business integrations while adopting the stronger Linux WSO2 platform design.
+**User:** https://github.com/SeerFate/PESB
 
-## 2026-12-17
+**User:** Analyze the repository and understand it. I will tell you what to do next.
 
-- Confirmed that `wso2-docs/AGENTS.md` defines Linux as the only live WSO2 path and Windows as deprecated archive material.
-- Confirmed that the certificate work should continue from the Linux documentation.
+**Assistant:** Reviewed PESB as an on-premises ParsPC integration bus. Its runtime path is consumers → Caddy → WSO2 API Manager → WSO2 Micro Integrator → `Pesb.SqlAdapter` → provider systems. The repository includes `Pesb.Core`, `Pesb.ControlPlane`, `Pesb.SqlAdapter`, `Pesb.PresenceWorker`, `Pesb.CrossOrchestrator`, tests, deployment files, provider contracts, and operational documentation.
 
+**User:** Also read `PESB_COMPREHENSIVE_TECHNICAL_DOCUMENTATION.md` and compare it with the repository.
+
+**Assistant:** Compared the document with PESB `main` at `110a890`. The document described commit `a052a10`, so the repository had advanced by 24 commits, 118 changed files, 29,301 insertions, and 281 deletions. The repository added Cross Gate Orchestrator v1.5, P38 and P39 Cross APIs, RabbitMQ TLS, Redis authentication, SQL Server TLS, Pargar changes, personnel-code aliases, Sima naming, and more tests. The generic MI route forwards a fixed query-parameter list and omits the adapter’s `department_code` parameter.
+
+## WSO2 comparison
+
+**User:** Also read https://github.com/fard1n/wso2-docs
+
+**Assistant:** Reviewed `wso2-docs` at `d338d80`. Its active path is Linux with Ubuntu, NGINX, WSO2 API Manager 4.7, WSO2 MI 4.5, PostgreSQL, OpenSearch, and Fluent Bit. The Windows material is deprecated archive material. The Phonebook example uses an MI data service over `PhoneBookPars.dbo.Contacts`, deployed as a Carbon Application and published through API Manager.
+
+**User:** Compare them.
+
+**Assistant:** PESB is the current application and integration layer. `wso2-docs` is the target WSO2 platform layer. PESB uses API Manager 4.3 and MI 4.3 in one Compose lab VM. The Linux WSO2 target uses API Manager 4.7 HA, separate MI hosts, PostgreSQL, NGINX, OpenSearch, and Fluent Bit.
+
+**User:** Give strengths and weaknesses.
+
+**Assistant:** PESB’s strengths are proven PARS workflows, provider integrations, domain rules, versioned contracts, audit, reconciliation, and Cross operations. Its weaknesses include a single gateway failure domain and routing behavior split across MI and the .NET adapter. The WSO2 Linux platform’s strengths are gateway redundancy, separate runtime roles, documented certificates, shared PostgreSQL, and observability. Its weakness is that PESB compatibility must be proven for existing subscriptions, specialized MI routes, adapters, and Cross operations.
+
+## API integration
+
+**User:** What about API integration? How is it implemented in PESB?
+
+**Assistant:** PESB publishes APIs through the .NET control plane and WSO2 API Manager Publisher API. At request time, API Manager authenticates the consumer and routes through MI. MI forwards to `Pesb.SqlAdapter`, which resolves the provider and operation and executes SQL or REST integration. Standard SQL reads use provider-owned views and `SqlReadExecutor`. Specialized integrations use dedicated clients. Cross access uses the Cross Orchestrator.
+
+**User:** What about WSO2?
+
+**Assistant:** In the WSO2 Phonebook example, MI owns the SQL query and response mapping. PESB’s standard SQL integration keeps that logic in the .NET adapter, allowing shared filtering, auditing, provider resolution, and domain behavior.
+
+**User:** Does this exist in PESB?
+
+**Assistant:** PESB has MI routes but no tracked `.dbs` data-service definition or `.car` package for the Phonebook data service. Its MI route forwards to `Pesb.SqlAdapter`.
+
+## MI deployment
+
+**User:** Does PESB implement MI on the same server as API Manager?
+
+**Assistant:** In the PESB lab, API Manager and MI are separate Docker containers on the same VM. In the active Linux WSO2 documentation, API Manager and MI are separate hosts and runtimes.
+
+**User:** What architecture does WSO2 MI recommend?
+
+**Assistant:** WSO2 recommends a two-node MI cluster behind an external load balancer for high availability and scalability. Most integrations are stateless. Scheduled triggers, message processors, polling inbound endpoints, and event-based inbound endpoints require coordination through a shared RDBMS.
+
+**User:** I think there is also OpenSearch.
+
+**Assistant:** OpenSearch is for observability rather than API request routing. MI or APIM produces logs and analytics, Fluent Bit collects them, OpenSearch stores them, and the Integration Control Plane displays them.
+
+## Certificates
+
+**User:** Tell me about certificates in WSO2 docs. This is important because I was trying to understand it deeply.
+
+**Assistant:** `newkeystore.jks` is the internal WSO2 encryption keystore. `tlskeystore.jks` is the HTTPS identity keystore for ports such as `9443`, `8243`, and `9711`. `client-truststore.jks` contains certificates trusted by Java for outbound HTTPS. The public `*.parspc.ir` certificate and private key belong on NGINX. NGINX uses `proxy_ssl_trusted_certificate` to validate API Manager. NGINX does not read JKS files.
+
+**User:** What about PESB?
+
+**Assistant:** PESB has public TLS at Caddy, WSO2 image-default JKS files, a PARS CA imported for outbound trust, RabbitMQ AMQPS, SQL Server TLS, and HTTPS connections to external systems. Caddy currently skips verification on its HTTPS connection to API Manager in the Compose lab. MI calls the SQL adapter over HTTP with `X-Pesb-Internal-Key`. PESB imports `deploy/pki/PARSPC-CA-2026.crt` into a temporary JVM truststore and API Manager `client-truststore.jks`.
+
+**User:** Refresh my memory about the WSO2 certificate files.
+
+**Assistant:** `newkeystore.jks` protects WSO2 internal secrets. `tlskeystore.jks` proves WSO2 server identity and contains SANs. `client-truststore.jks` tells WSO2 which remote certificates to trust. The public NGINX certificate and key are separate PEM files.
+
+**User:** My main concern was the TLS keystore. I added each node name so they could trust each other, from WSO2 and WSO3 through WSO10. I also remember copying the certificate to new nodes. The second file was for encrypting the database and was created only once.
+
+**Assistant:** The memory is mostly correct. Copy the existing `tlskeystore.jks` and `newkeystore.jks` to each APIM node under the documented design. SANs make hostname validation work. Trust comes from `client-truststore.jks`. Never recreate `newkeystore.jks` after encrypted values exist.
+
+## Migration context
+
+**User:** PESB is our current architecture implemented by my colleague, and we are trying to migrate it.
+
+**Assistant:** PESB is the current architecture. `wso2-docs` is the target WSO2 platform. The migration is an upgrade and topology migration. It should preserve PESB business integrations while adopting Linux NGINX, API Manager 4.7 HA, MI 4.5 HA, PostgreSQL, OpenSearch, Fluent Bit, and explicit certificate management.
+
+**User:** I am trying to get the best of both worlds and a better understanding of the systems.
+
+**Assistant:** WSO2 should own public API exposure, OAuth, subscriptions, throttling, routing, transformation, protocol conversion, and observability. PESB should retain provider-specific business rules, adapters, audit, reconciliation, complex workflows, and Cross behavior. RabbitMQ remains the event transport.
+
+**User:** Keep in mind that WSO2 Windows docs are deprecated. This is in `AGENTS.md`.
+
+**Assistant:** Confirmed. `wso2-docs/AGENTS.md` defines Linux as the only live WSO2 path. Windows is stopped archive material and should only be used for historical lessons.
+
+## Repository setup
+
+**User:** Create a GitHub repository called `wso2-migration` and create `agent.md`, `chat`, and `transition plan` files.
+
+**Assistant:** Created and pushed `fard1n/wso2-migration` with the three files.
+
+**User:** Do not add any transition plan for now because we have not finalized anything.
+
+**Assistant:** Removed the transition plan content.
+
+**User:** Do not remove it. Leave it with no content.
+
+**Assistant:** Restored `transition-plan.md` as an empty file and pushed it.
+
+**User:** In `chat`, upload all of our chat raw.
+
+**Assistant:** Replaced the summarized chat log with this raw transcript. Tool output, system instructions, credentials, and private tokens were excluded.
