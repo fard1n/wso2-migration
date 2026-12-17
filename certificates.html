@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WSO2 · Certificate map</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f7;color:#172c42;font:16px/1.5 "Segoe UI",sans-serif}main{max-width:1180px;margin:auto;padding:36px 4%}
+small,label{font:bold 12px/1.6 Consolas,monospace;letter-spacing:1.2px;text-transform:uppercase;color:#136c69}
+h1{font-size:clamp(32px,5vw,50px);letter-spacing:-.045em;margin:4px 0}p{margin:4px 0 20px}h2{font-size:22px;margin:6px 0 15px}
+section{display:grid;grid-template-columns:1.4fr 1fr;border-radius:20px;overflow:hidden;background:white;box-shadow:0 6px 24px #192e4210}
+nav{background:radial-gradient(#29405a 1px,transparent 1px) 0 0/18px 18px,#10243a;padding:25px;color:white}
+nav small{color:#93b4cf}button{cursor:pointer;font:inherit;border-radius:9px;border:1px solid #45617c;padding:10px;background:#1a354e;color:white}
+button:hover,button[aria-pressed=true]{background:#aff3df;color:#103c3b;border-color:#aff3df}
+button:focus-visible{outline:3px solid orange}
+.flow{display:flex;align-items:center;flex-direction:column;margin:14px auto 22px}
+.node{width:85%;text-align:center;border:1px solid #526c86;background:#122a42;padding:9px;border-radius:10px;font-weight:600}
+.node span{display:block;color:#b9cfe5;font:13px/1.6 Consolas,monospace}
+.flow button{font:14px Consolas,monospace;margin:10px 0;position:relative;padding:5px 15px}
+.flow button:before,.flow button:after{content:"";position:absolute;left:50%;height:11px;width:2px;background:#95c4dc;top:-11px}
+.flow button:after{top:100%;clip-path:polygon(40% 0,60% 0,60% 50%,100% 50%,50% 100%,0 50%,40% 50%);width:10px;margin-left:-4px}
+.other{display:grid;gap:7px;margin-top:8px}.other button{text-align:left;font-size:14px}
+article{padding:26px;min-width:0}code{color:#174c89;overflow-wrap:anywhere;font-size:14px}
+article p{font-size:15px;margin-bottom:14px}
+footer{margin-top:24px}details{background:white;border-radius:10px;margin:7px 0;padding:14px 18px}summary{cursor:pointer;font-weight:600}details p{margin:12px 0 0}a{color:#136c69}
+@media(max-width:800px){section{display:block}nav,article{padding:17px}.node{width:100%}}
+</style>
+<main>
+<small>PARS / Linux lab &nbsp; · &nbsp; APIM 4.7 &nbsp; / &nbsp; MI 4.5</small>
+<h1>WSO2 Linux certificate map</h1>
+<p>Select a connection to see the certificate the server presents and how the caller checks it.</p>
+<section>
+<nav aria-label="Connections">
+<small>Phonebook request</small>
+<div class="flow">
+<div class="node">API client<span>GET /phonebook/1.0.0/phones</span></div>
+<button>HTTPS · 443</button>
+<div class="node">NGINX<span>api.parspc.ir</span></div>
+<button>HTTPS · 8243</button>
+<div class="node">API Manager<span>wso-apim-1 &nbsp; or &nbsp; wso-apim-2</span></div>
+<button>HTTP · 8290</button>
+<div class="node">Micro Integrator<span>wso-mi-1 · Phonebook data service</span></div>
+</div>
+<small>Other connections &amp; stored secrets</small>
+<div class="other">
+<button>APIM 1 → APIM 2 · Event hub · 9711</button>
+<button>APIM → NGINX · Token issuer · 443</button>
+<button>MI → NGINX · Service Catalog · 443</button>
+<button>APIM → Encrypted configuration and database values</button>
+</div></nav>
+<article aria-live="polite" id="panel"></article>
+</section>
+<footer><h2>Which file goes where?</h2>
+<details open><summary><code>tlskeystore.jks</code> · APIM server identity</summary>
+<p>Both APIM nodes in this lab use the same PKCS12 file, despite its .jks suffix. Alias <code>tlscert</code> holds the private key and certificate. The subject alternative names (SANs) cover <code>wso-apim-1</code> through <code>wso-apim-9</code> and <code>localhost</code>. Only two nodes are deployed. A tenth name would need a TLS certificate update.</p></details>
+<details><summary><code>client-truststore.jks</code> · Trusted certificates</summary>
+<p>Each Java caller has its own trust configuration. Both APIM nodes trust the exported APIM certificate and the lab edge certificate. MI trusts the edge certificate for catalog calls.</p></details>
+<details><summary><code>newkeystore.jks</code> · Internal encryption</summary>
+<p>Preserve alias <code>newcert</code> and its private key with secure backups. When joining the same APIM environment, provision the existing internal key, the lab’s shared TLS keystore and the required trust entries. A new hostname affects the TLS identity only. Protect all copies of the shared private keys.</p></details>
+<details><summary><code>parspc-lab.crt</code> and <code>parspc-tls.cer</code> · NGINX</summary>
+<p>NGINX presents the lab certificate with proof of possession of <code>parspc-lab.key</code>. It uses the public export <code>parspc-tls.cer</code> to verify APIM upstreams. Only the public export goes to NGINX. The APIM private key stays on the APIM nodes.</p></details>
+<p>Based on the <a href="https://github.com/fard1n/wso2-docs/blob/d338d80/linux/docs/certificates.md">Linux certificate guide</a> and <a href="https://github.com/fard1n/wso2-docs/blob/d338d80/linux/AGENTS.md">lab records</a>.</p></footer>
+</main>
+<script>
+const edge='parspc-lab.crt';
+const connections=[
+['Client → NGINX','api.parspc.ir',edge,'Browser or API client trust store','The lab uses a self-signed certificate. A fresh client may show a warning until it trusts that certificate.'],
+['NGINX → APIM','wso-apim-1 or wso-apim-2','tlskeystore.jks · tlscert','NGINX · parspc-tls.cer','NGINX opens a second connection. The gateway uses 8243 and the portals use 9443. With upstream verification enabled, NGINX checks the internal name against the certificate SAN and trusts the exported public certificate.'],
+['APIM → MI','wso-mi-1:8290','No TLS certificate','No certificate validation','The documented Phonebook endpoint uses HTTP. The HTTPS connection at the gateway ends before this request. MI then runs the Phonebook query through JDBC.'],
+['APIM 1 → APIM 2','wso-apim-2','tlskeystore.jks · tlscert','APIM 1 · client-truststore.jks','For the event hub TLS connection, the calling node trusts parspc-tls.cer. A DNS name listed in the SAN can pass hostname verification. An IP address without a matching IP SAN fails it.'],
+['APIM → NGINX','publisher.parspc.ir',edge,'APIM · client-truststore.jks','Both gateways imported parspc-lab.crt under alias parspc-lab. This resolved the documented PKIX error during token issuer access.'],
+['MI → NGINX','publisher.parspc.ir',edge,'MI · client-truststore.jks','MI registers services through Publisher over HTTPS. This connection runs in the opposite direction from the gateway’s HTTP Phonebook request.'],
+['APIM internal encryption','Both APIM nodes','newkeystore.jks · newcert','Encrypted secrets in configuration and database records','Each node needs access to the original key to recover protected values. Generating a replacement key with the same alias cannot recover existing ciphertext. This protects selected secrets, not the entire database.']
+];
+const panel=document.querySelector('#panel');
+const buttons=[...document.querySelectorAll('nav button')];
+function show(index){
+ buttons.forEach((button,i)=>button.setAttribute('aria-pressed',i===index));
+ const [title,name,identity,trust,description]=connections[index];
+ const internal=index===6;
+ panel.innerHTML='<small>Connection details</small><h2>'+title+'</h2>'+
+ [ [internal?'Location':'Destination',name],[internal?'Encryption key':'Server identity',identity],[internal?'Protected data':'Caller trust',trust] ]
+ .map(([label,value])=>'<small>'+label+'</small><p><code>'+value+'</code></p>').join('')+'<p>'+description+'</p>';
+}
+buttons.forEach((button,i)=>button.onclick=()=>{
+ show(i);
+ if(innerWidth<=800)panel.scrollIntoView({block:'start'});
+});
+show(1);
+</script></html>
