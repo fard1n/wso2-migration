@@ -4,6 +4,19 @@
 
 This repository documents the migration from the current PESB integration platform to the active Linux WSO2 architecture.
 
+## IMPORTANT — Verify APIM encryption before implementation
+
+**Pending verification.** Start implementation with this check before changing keys, migrating encrypted data or starting a new APIM node against shared databases.
+
+WSO2 documents symmetric encryption as the APIM 4.7 default. The Linux lab notes describe `newkeystore.jks` under `[keystore.internal]`. APIM-2 was cloned from APIM-1 and may have inherited an automatically generated key. A successful failover alone cannot establish which key protects stored values.
+
+- [ ] Confirm the installed versions and effective encryption settings separately for PESB 4.3 and the Linux 4.7 nodes. Inspect `[encryption]`, `[keystore.internal]` and any secret references in the active `deployment.toml`. Identify what still depends on `newkeystore.jks`.
+- [ ] For symmetric encryption, verify securely that both nodes resolve the same key. Record only the match result. For a fresh HA environment, provision one shared key before either node starts. Independent first starts can generate different keys.
+- [ ] Preserve the keys and keystores needed to restore existing encrypted data. If keys differ or their origin is unclear, pause changes and establish recovery first. Replacing a key in place can make existing secrets unreadable. Use the supported rotation procedure for any approved change.
+- [ ] In an isolated test environment, save a disposable protected value through one node and verify the other can use it. Repeat in reverse after restart. Record the date, versions, mode and pass/fail results without exposing secret values.
+
+See [WSO2 symmetric encryption and HA guidance](https://apim.docs.wso2.com/en/latest/install-and-setup/setup/security/encryption/symmetric-encryption/) and the [Linux lab implementation notes](https://github.com/fard1n/wso2-docs/blob/d338d80/linux/docs/implementing.md).
+
 ## Source systems
 
 - **PESB** is the current architecture implemented by the team. It includes WSO2 API Manager 4.3, WSO2 MI 4.3, Caddy, the .NET control plane, `Pesb.SqlAdapter`, provider integrations, RabbitMQ, SQL Server, PSSO, and the Cross Orchestrator.
@@ -24,7 +37,7 @@ The target WSO2 platform should improve availability, certificates, observabilit
 
 ## Certificate rules
 
-- `newkeystore.jks` is the internal WSO2 encryption keystore. Create it once and preserve it.
+- Preserve the existing `newkeystore.jks` during TLS renewal and node changes. Verify its role using the checklist above.
 - `tlskeystore.jks` is the WSO2 HTTPS identity keystore. Its SANs must contain the node names used by NGINX, the event hub, and other WSO2 nodes.
 - `client-truststore.jks` contains certificates and CAs trusted by Java outbound HTTPS connections.
 - The public `*.parspc.ir` certificate and private key belong on NGINX.
