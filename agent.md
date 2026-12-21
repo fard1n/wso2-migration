@@ -1,5 +1,7 @@
 # Agent Guide — WSO2 Migration
 
+Start with [HANDOFF.md](HANDOFF.md) for the current review, reference repositories and next discussion.
+
 ## Purpose
 
 This repository documents the migration from the current PESB integration platform to the active Linux WSO2 architecture.
@@ -23,7 +25,7 @@ See [WSO2 symmetric encryption and HA guidance](https://apim.docs.wso2.com/en/la
 - **wso2-docs** is the target platform reference. Its active path is Linux with Ubuntu, NGINX, WSO2 API Manager 4.7, WSO2 MI 4.5, PostgreSQL, OpenSearch, and Fluent Bit.
 - The Windows material in `wso2-docs/windows/` is deprecated archive material. Read it only to understand historical lessons. Do not use it as the target architecture.
 
-## Active target architecture
+## Candidate architecture under review
 
 ```text
 Consumers → NGINX → WSO2 API Manager HA → WSO2 MI cluster
@@ -53,9 +55,9 @@ The target WSO2 platform should improve availability, certificates, observabilit
 
 ## Working rules
 
-- Read the current transition plan before proposing implementation work.
+- Keep `transition-plan.md` empty until Fardin explicitly requests content.
 - Treat repository records as evidence of status. Mark live behavior as unverified until tested.
 - Preserve existing routes, versions, authentication behavior, query parameters, response shapes, and consumer access during migration.
-- Record decisions and discovered gaps in the transition plan.
+- Record open questions separately from confirmed decisions in the handoff.
 - Do not change PESB or WSO2 production systems from this repository without explicit task scope.
 
