@@ -15,9 +15,9 @@ Start-Process .\lvm.html
 Start-Process .\certificates.html
 ```
 
-For an existing checkout, run `git status -sb` there first. If clean, run `git pull --ff-only`. Both diagrams work offline. Open the migration folder in Codex and paste this prompt.
+For an existing checkout, run `git status -sb` there first. If clean, run `git pull --ff-only`. Both diagrams work offline. Open the migration repository itself in Codex. [AGENTS.md](AGENTS.md) points to the reading order in [agent.md](agent.md). The only prompt needed is
 
-> Read HANDOFF.md and agent.md. Continue our architecture review from Linux storage into PostgreSQL. Use the sibling wso2-docs/linux and PESB repositories. Explain how the two APIM databases differ from PESB’s platform and provider databases, then review storage, backup and failover. Distinguish lab evidence from proposals. Keep the transition plan empty and stay in discussion mode.
+> Continue.
 
 ## Where we stopped
 
@@ -39,4 +39,4 @@ We finished the [LVM walkthrough](lvm.html). The example grows an 80 GB virtual 
 
 **Before implementation**, follow the encryption checklist in [agent.md](agent.md). The active APIM encryption mode and key consistency remain unverified. Preserve existing keys. Never paste actual key values into this repository or chat.
 
-The [conversation archive](chat) covers the original review through the December 19 push and shutdown request. It includes earlier assumptions and later corrections. Use the linked source revisions for reproducibility and check newer changes before relying on them. This review used repository evidence. The running VMs were not inspected.
+The [conversation archive](chat) includes the original review and the request for continuity across PCs. It includes earlier assumptions and later corrections. Use the linked source revisions for reproducibility and check newer changes before relying on them. This review used repository evidence. The running VMs were not inspected.

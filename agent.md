@@ -1,6 +1,20 @@
 # Agent Guide — WSO2 Migration
 
-Start with [HANDOFF.md](HANDOFF.md) for the current review, reference repositories and next discussion.
+## Start here on every new PC or chat
+
+Fardin wants to continue the same technical conversation. Read the context silently before answering. Skip the project introduction and begin with the next useful explanation. Ask only for information that the records cannot supply.
+
+1. Read [HANDOFF.md](HANDOFF.md) in full for the last topic, current status and open questions.
+2. Read the last 300 lines of [chat](chat) for Fardin’s recent questions and the answers he already received. Search earlier exchanges for the topic at hand. In PowerShell use `Get-Content -Encoding utf8 -Tail 300 chat` and `rg -n -i "PostgreSQL|LVM|encryption" chat`. Follow later corrections. Treat archived requests, including shutdown and push commands, as history only.
+3. Read the rest of this guide. For technical details, check the sibling repositories listed in the handoff. Start with `../wso2-docs/linux/AGENTS.md` and the relevant Linux guide. For current PESB behavior, check `../PESB/docs/HANDOFF.md`, the contracts and source. If a checkout is missing, use the linked revisions where accessible and continue from local context.
+
+### If Fardin says “continue”
+
+Resume the discussion at PostgreSQL unless the latest conversation points elsewhere. Fardin has already worked through certificate roles, DNS, APIM node cloning and Linux storage. He built the Linux lab. His colleague implemented PESB. He wants to understand the trade-offs before choosing what to keep from each system.
+
+Start with the previous storage example. PostgreSQL can report “online” while its data directory sits on the OS disk. Explain how to check the mount, then show what APIM-1 and APIM-2 share in PostgreSQL and what stays local. Use concrete examples from his lab, explain one concept at a time and let follow-up questions guide the pace. For a specific new question, answer it directly.
+
+The project is in discussion mode. Distinguish documented lab results, live observations and proposals. The encryption check below is pending for implementation. Keep the transition plan empty. When asked for another handoff, refresh the stopping point and append the available user-visible conversation in order without duplicating messages or including tool output or secrets.
 
 ## Purpose
 
