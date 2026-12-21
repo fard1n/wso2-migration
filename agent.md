@@ -10,9 +10,9 @@ Fardin wants to continue the same technical conversation. Read the context silen
 
 ### If Fardin says “continue”
 
-Resume the discussion at PostgreSQL unless the latest conversation points elsewhere. Fardin has already worked through certificate roles, DNS, APIM node cloning and Linux storage. He built the Linux lab. His colleague implemented PESB. He wants to understand the trade-offs before choosing what to keep from each system.
+Continue with **standard ext4 partitions versus LVM for the PostgreSQL data and WAL disks**. Compare how each grows when VMware expands a VMDK. Fardin already understands PV, VG, LV and WAL. The lab used a standard data partition. The proposed 150 GB data and 50 GB WAL sizes and volume layout are still open. Then cover replication, failover and recovery. Fardin has already worked through certificate roles, DNS, APIM node cloning and Linux storage. He built the Linux lab. His colleague implemented PESB. He wants to understand the trade-offs before choosing what to keep from each system.
 
-Start with the previous storage example. PostgreSQL can report “online” while its data directory sits on the OS disk. Explain how to check the mount, then show what APIM-1 and APIM-2 share in PostgreSQL and what stays local. Use concrete examples from his lab, explain one concept at a time and let follow-up questions guide the pace. For a specific new question, answer it directly.
+Use concrete examples from his lab, explain one concept at a time and let follow-up questions guide the pace. For a specific new question, answer it directly.
 
 The project is in discussion mode. Distinguish documented lab results, live observations and proposals. The encryption check below is pending for implementation. Keep the transition plan empty. When asked for another handoff, refresh the stopping point and append the available user-visible conversation in order without duplicating messages or including tool output or secrets.
 
@@ -25,6 +25,8 @@ This repository documents the migration from the current PESB integration platfo
 **Pending verification.** Start implementation with this check before changing keys, migrating encrypted data or starting a new APIM node against shared databases.
 
 WSO2 documents symmetric encryption as the APIM 4.7 default. The Linux lab notes describe `newkeystore.jks` under `[keystore.internal]`. APIM-2 was cloned from APIM-1 and may have inherited an automatically generated key. A successful failover alone cannot establish which key protects stored values.
+
+- Preserve the separate PESB .NET `PESB_ENCRYPTION_KEY` for provider credentials. Never reuse it for APIM.
 
 - [ ] Confirm the installed versions and effective encryption settings separately for PESB 4.3 and the Linux 4.7 nodes. Inspect `[encryption]`, `[keystore.internal]` and any secret references in the active `deployment.toml`. Identify what still depends on `newkeystore.jks`.
 - [ ] For symmetric encryption, verify securely that both nodes resolve the same key. Record only the match result. For a fresh HA environment, provision one shared key before either node starts. Independent first starts can generate different keys.
@@ -52,6 +54,8 @@ Consumers → NGINX → WSO2 API Manager HA → WSO2 MI cluster
 The target WSO2 platform should improve availability, certificates, observability, and deployment operations while preserving PESB API contracts and business behavior.
 
 ## Certificate rules
+
+The production choice is `*.parspc.local` from company PKI for internal APIM and MI TLS, pending CA approval. Keep public `*.parspc.ir` on NGINX. The wildcard covers one DNS label, including `wso-apim-1.parspc.local`. Short names and deeper subdomains do not match. Use FQDNs for verified connections. The lab still uses a self-signed certificate. Revisit the Phonebook consumer route through Caddy separately.
 
 - Preserve the existing `newkeystore.jks` during TLS renewal and node changes. Verify its role using the checklist above.
 - `tlskeystore.jks` is the WSO2 HTTPS identity keystore. Its SANs must contain the node names used by NGINX, the event hub, and other WSO2 nodes.

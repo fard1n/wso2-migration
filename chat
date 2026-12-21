@@ -4865,3 +4865,2294 @@ Commit `0dd3438` verified on GitHub. The transition plan remains empty.
 
 also make sure push our chat and in agent.md explain where the ai should begin reading I don't fucking explain everything I want it feels like I am countinue chatting with you
 
+
+## Assistant (update)
+
+I’ll update `chat` through your latest message and make `agent.md` tell the next assistant exactly where to start, what you’ve already covered, and how to resume without asking you to repeat it.
+
+## Assistant (update)
+
+I verified all 202 messages through your request against the session record. I also added `AGENTS.md` so Codex can find the reading instructions automatically when you open the repository on another PC.
+
+## Assistant
+
+Done. Everything is pushed and verified on [GitHub](https://github.com/fard1n/wso2-migration).
+
+- [AGENTS.md](https://github.com/fard1n/wso2-migration/blob/main/AGENTS.md) — automatically directs Codex where to begin.
+- [agent.md](https://github.com/fard1n/wso2-migration/blob/main/agent.md) — explains your background, preferences, decisions and reading order.
+- [chat](https://github.com/fard1n/wso2-migration/blob/main/chat) — all 202 messages, verified against our conversation.
+- [HANDOFF.md](https://github.com/fard1n/wso2-migration/blob/main/HANDOFF.md) — where we stopped and what remains.
+
+On your other PC, open the latest repository in Codex and simply say:
+
+> Continue.
+
+The agent is instructed to recover the context silently and resume our PostgreSQL discussion without asking you to explain everything again.
+
+Commit `e1159b6`. The transition plan remains empty.
+
+## User
+
+for now lets work here
+just keep in mind how we push so I can work from other places
+
+
+
+## Assistant
+
+We’ll continue here. Whenever you say **“push,”** I’ll update the conversation archive and handoff, check `agent.md` for any new decisions, and verify the commit on GitHub. `transition-plan.md` stays empty until you ask to fill it.
+
+We left off at **PostgreSQL storage**. Your lab had a case where PostgreSQL showed `online` even though its data was on the OS disk. The first thing to understand is how to tell which disk PostgreSQL is actually using.
+
+## User
+
+so where are we
+
+
+## Assistant
+
+We’re in the **architecture review phase** of the PESB migration. Our goal is to combine your Linux WSO2 implementation with your colleague’s existing PESB integrations.
+
+### Progress
+
+| Topic | Status |
+|---|---|
+| PESB architecture and source code | ✅ Reviewed |
+| WSO2 Linux architecture | ✅ Reviewed |
+| API integration approaches | ✅ Reviewed |
+| Certificates, keystores and truststores | ✅ Reviewed |
+| Linux VM sizing and partitioning | ✅ Reviewed |
+| LVM and disk expansion | ✅ Reviewed |
+| APIM 4.7 symmetric encryption | ⚠️ Pending verification |
+| **PostgreSQL architecture** | **⬅️ Next** |
+| APIM clustering and Event Hub | Pending |
+| NGINX and load balancing | Pending |
+| MI clustering | Pending |
+| PSSO, OAuth and JWT | Pending |
+| OpenSearch and Fluent Bit | Pending deeper review |
+| Backup and disaster recovery | Pending |
+| Final transition plan | Intentionally empty |
+
+### Where we left off
+
+We finished LVM and were about to discuss PostgreSQL, specifically:
+
+1. Why WSO2 needs `WSO2AM_DB` and `WSO2SHARED_DB`.
+2. Why each APIM node still has a local H2 database.
+3. PostgreSQL disk partitioning and WAL.
+4. Database high availability and replication.
+5. Backup, recovery and token cleanup.
+6. Differences between PESB’s current databases and your architecture.
+
+Everything is saved on [GitHub](https://github.com/fard1n/wso2-migration), including our previous conversation and handoff.
+
+**Let's continue with why WSO2 needs two shared databases.**
+
+## User
+
+on question is it good idea to add boot and swap to lvm
+
+
+## Assistant (update)
+
+I’ll check the Ubuntu and GRUB guidance against your APIM VM layout, especially what happens at boot and when you resize swap.
+
+## Assistant
+
+For your Ubuntu WSO2 servers, I would **keep `/boot` outside LVM and put swap inside LVM**.
+
+### Recommended partition layout
+
+```text
+Disk 1 — 80 GB
+│
+├── sda1    512 MB    /boot/efi    FAT32
+├── sda2      2 GB    /boot        ext4
+│
+└── sda3    ~77 GB    LVM Physical Volume
+    └── vg0
+        ├── lv-root    65 GB    /      ext4
+        ├── lv-swap     4 GB    swap
+        └── Free       ~8 GB
+
+Disk 2 — 50 GB
+└── sdb1    50 GB    WSO2 logs    ext4
+```
+
+This example assumes UEFI. Your existing BIOS lab uses a small BIOS GRUB partition instead of `/boot/efi`.
+
+### Why keep `/boot` outside LVM?
+
+- Simpler bootloader configuration.
+- Easier troubleshooting and recovery.
+- GRUB can read the kernel and initial RAM filesystem directly.
+- Very little benefit from dynamically resizing `/boot`.
+
+GRUB supports LVM, so putting `/boot` inside LVM is technically possible. I prefer avoiding the additional dependency.
+
+### Why put swap inside LVM?
+
+Suppose you initially allocate 4 GB of swap and later need 6 GB.
+
+With LVM, you can allocate another 2 GB from the available volume group without repartitioning the physical disk. Resizing requires safely disabling and recreating the swap area, then reactivating it.
+
+### Comparison
+
+| Feature | Outside LVM | Inside LVM |
+|---|---|---|
+| `/boot/efi` | ✅ Required for standard UEFI layout | ❌ |
+| `/boot` | ✅ Recommended | Possible |
+| Swap | Good | ✅ More flexible |
+| `/` | Possible | ✅ Recommended |
+| WSO2 log disk | ✅ Simple | Optional |
+| PostgreSQL data disk | Good | Optional |
+
+### One important change from your original lab
+
+You previously allocated all available VG space to the root filesystem. If we put swap inside LVM, reserving some free VG space becomes more useful because both root and swap can benefit from it.
+
+**My preference for your production VMs:**
+
+- `/boot/efi` outside LVM.
+- `/boot` outside LVM.
+- Swap inside LVM.
+- Root inside LVM.
+- Approximately 10% free VG space.
+
+I would leave your existing working lab partitions as they are and apply this layout to fresh installations.
+
+I couldn't retrieve the official Ubuntu documentation during this check, so this is my engineering recommendation based on standard Linux storage practices.
+
+## User
+
+so what change
+
+
+## Assistant
+
+Compared with your original APIM lab, I suggest only **two changes**.
+
+| Partition | Original lab | Proposed production |
+|---|---|---|
+| `/boot` | 2 GB outside LVM | Same |
+| Swap | 4 GB outside LVM | 4 GB inside LVM |
+| Root `/` | 74 GB inside LVM | 65 GB inside LVM |
+| Free VG space | 0 GB | ~8–9 GB |
+| WSO2 logs | Separate disk | Same |
+
+### Original layout
+
+```text
+sda — 80 GB
+├── sda1  BIOS GRUB
+├── sda2  /boot
+├── sda3  swap
+└── sda4  LVM
+    └── vg0
+        └── lv-root  74 GB
+```
+
+### Proposed layout
+
+```text
+sda — 80 GB
+├── sda1  BIOS GRUB or EFI
+├── sda2  /boot
+└── sda3  LVM
+    └── vg0
+        ├── lv-root  65 GB
+        ├── lv-swap   4 GB
+        └── Free     ~9 GB
+```
+
+This gives you the flexibility to expand either root or swap without immediately increasing the VMware virtual disk.
+
+Everything else stays the same.
+
+## User
+
+what is diffrent of lvm and vg
+
+
+## Assistant
+
+**LVM (Logical Volume Manager)** is the entire storage management system.
+
+**VG (Volume Group)** is one component inside LVM that pools storage capacity.
+
+### How they relate
+
+```text
+LVM — Logical Volume Manager
+│
+├── PV — Physical Volume
+│   └── /dev/sda3 (78 GB)
+│
+├── VG — Volume Group
+│   └── vg0 (78 GB storage pool)
+│
+└── LV — Logical Volumes
+    ├── lv-root (65 GB)
+    ├── lv-swap (4 GB)
+    └── Unallocated space (9 GB in VG)
+```
+
+| Term | Full name | Purpose |
+|---|---|---|
+| LVM | Logical Volume Manager | Manages the entire system |
+| PV | Physical Volume | Supplies physical storage |
+| VG | Volume Group | Pools storage from one or more PVs |
+| LV | Logical Volume | Allocates usable storage from the VG |
+| FS | Filesystem | Organizes files on an LV, e.g. ext4 |
+
+### Imagine adding another disk
+
+```text
+sda3 (78 GB) ──┐
+                ├── vg0 (128 GB)
+sdb1 (50 GB) ──┘       │
+                       ├── lv-root   65 GB
+                       ├── lv-swap    4 GB
+                       └── Free      59 GB
+```
+
+LVM allows you to combine both physical volumes into a single volume group.
+
+### Linux commands
+
+| Command | Displays |
+|---|---|
+| `sudo pvs` | Physical volumes |
+| `sudo vgs` | Volume groups |
+| `sudo lvs` | Logical volumes |
+| `lsblk` | Complete block device hierarchy |
+
+In short, LVM is the manager, VG is the storage pool, and LV is the storage you allocate from that pool.
+
+## User
+
+so make swap in to lvm right?
+
+
+## Assistant
+
+Yes. For a new APIM VM, I’d create swap as a **4 GB logical volume named `lv-swap` inside `vg0`**. Keep `/boot` outside LVM and leave about 8–9 GB free in `vg0` so you can expand either root or swap later.
+
+I’d leave the existing lab’s swap partition where it is. The extra flexibility alone doesn’t justify moving it.
+
+## User
+
+update the docs
+
+
+## Assistant (update)
+
+I’ll update the Linux storage guide and migration handoff to record the new APIM layout, while keeping the existing lab layout clearly labeled.
+
+## Assistant
+
+Updated the documentation for new APIM installations.
+
+- `/boot` remains outside LVM.
+- `lv-root` — 65 GB.
+- `lv-swap` — 4 GB inside LVM.
+- Free VG space — approximately 8–9 GB.
+
+Updated files:
+
+- [Linux storage guide](<C:/Users/Fardin/Documents/ChatGPT/wso2 migration/wso2-docs/linux/docs/storage.md>)
+- [Session notes](<C:/Users/Fardin/Documents/ChatGPT/wso2 migration/wso2-docs/linux/notes/2026-12-21-apim-swap.md>)
+- [Migration handoff](<C:/Users/Fardin/Documents/ChatGPT/wso2 migration/wso2-migration/HANDOFF.md>)
+
+The existing lab layout is preserved for reference. The transition plan remains empty.
+
+Saved locally, awaiting push.
+
+## User
+
+by the way I asked and we pki server as ca 
+
+
+## Assistant
+
+That changes my certificate recommendation. Since PARS already has a **PKI server acting as an internal Certificate Authority**, I would use it for production WSO2 certificates.
+
+### Recommended certificate architecture
+
+| Component | Certificate issuer |
+|---|---|
+| NGINX public endpoint | Public CA — `*.parspc.ir` |
+| APIM-1 | PARS internal CA |
+| APIM-2 | PARS internal CA |
+| MI-1 | PARS internal CA |
+| MI-2 | PARS internal CA |
+| PostgreSQL | PARS internal CA |
+| OpenSearch | PARS internal CA |
+
+### Your three WSO2 files
+
+| File | What changes |
+|---|---|
+| `newkeystore.jks` | Preserve existing encryption material |
+| `tlskeystore.jks` | Install the PARS CA-signed server certificate and its private key |
+| `client-truststore.jks` | Import the PARS CA certificate where required |
+
+### How it works
+
+```text
+             PARS Internal CA
+                    │
+       ┌────────────┼────────────┐
+       ▼            ▼            ▼
+    APIM-1       APIM-2         MI-1
+   Certificate  Certificate   Certificate
+```
+
+NGINX and WSO2 clients trust the PARS CA. When you renew an individual server certificate under the same trusted CA, you generally don't need to redistribute that certificate to every client.
+
+### What we need to confirm
+
+- Is your PKI Microsoft AD CS?
+- What certificate lifetime does it allow?
+- Does it support custom SAN entries?
+- Can it issue certificates for your internal FQDNs?
+- Does it support automated renewal?
+
+Your Java `keytool` workflow is still useful. You generate the private key and a certificate signing request (CSR), submit the CSR to the PKI team, and import their signed certificate into `tlskeystore.jks`.
+
+**I would keep self-signed certificates in your existing lab and use PARS CA-issued certificates for production.**
+
+## User
+
+so it helps right?
+
+
+## Assistant
+
+Yes, definitely. Having your own PKI server makes certificate management much easier, especially for a multi-node WSO2 environment.
+
+| Operation | Self-signed certificates | PARS internal CA |
+|---|---|---|
+| Add a new node | May require updating truststores | Automatically trusted if the CA is trusted |
+| Renew a certificate | May require redistributing trust | Usually no truststore changes |
+| Certificate lifetime | You control it | Company policy controls it |
+| Individual node certificates | More manual management | Easier to manage |
+| Certificate revocation | Manual trust removal | Centralized revocation support |
+| Scalability | More maintenance | Better |
+
+You still need `tlskeystore.jks`, but now each node can have its own certificate signed by PARS.
+
+**The biggest benefit for you:** You no longer need to predict future node names and include `wso-apim-1` through `wso-apim-10` in a single certificate.
+
+Each new node can receive its own certificate, and existing clients that trust your CA can validate it, provided the hostname matches.
+
+Your internal PKI is a significant advantage for the production architecture.
+
+## User
+
+so give comperasion
+
+
+## Assistant (update)
+
+I’ll compare your Java-generated lab certificate, the PARS CA, and the public wildcard using the two operations you care about most, adding a node and renewing a certificate.
+
+## Assistant
+
+Now that you've confirmed PARS has its own PKI server, we have three certificate strategies to compare for your WSO2 architecture.
+
+## 1. Overall comparison
+
+| Feature | Self-signed (your lab) | PARS internal CA | Public CA |
+|---|---|---|---|
+| Certificate generation | Java `keytool` | Company PKI | Public certificate provider |
+| Cost | Free | Existing infrastructure | Depends on provider |
+| Certificate lifetime | You decide | Company policy | Public CA policy |
+| Internal short hostnames | ✅ | Depends on CA policy | ❌ |
+| Internal FQDN | ✅ | ✅ Subject to policy | Only eligible public domains |
+| Browser trust | Manual | Domain-managed devices | Widely trusted |
+| Certificate renewal | Manual redistribution | Easier | Easier |
+| Adding new nodes | More manual work | Easy | Depends on certificate |
+| Individual private keys | Possible | Recommended | Possible |
+| Centralized revocation | ❌ | ✅ If configured | ✅ |
+| Management at scale | Moderate | Excellent | Good |
+| Recommended for | Lab | Internal production | Public endpoints |
+
+## 2. Your current approach — Self-signed
+
+```text
+                NGINX
+           parspc-tls.cer
+                  │
+          ┌───────┴───────┐
+          ▼               ▼
+       APIM-1           APIM-2
+   tlskeystore.jks  tlskeystore.jks
+          │               │
+          └───────┬───────┘
+                  │
+         Same certificate
+         Same private key
+         Multiple SANs
+```
+
+You generated one certificate with multiple names:
+
+```text
+wso-apim-1
+wso-apim-2
+wso-apim-3
+...
+wso-apim-9
+localhost
+```
+
+**Advantages**
+
+- Simple implementation.
+- Independent certificate generation.
+- You control expiration.
+- No dependency on the PKI team.
+
+**Disadvantages**
+
+- Shared private key across nodes.
+- Certificate replacement requires updating direct trust entries.
+- Additional hostnames may require certificate regeneration.
+- More difficult centralized management.
+
+## 3. PARS internal CA — My recommendation
+
+```text
+                  PARS PKI
+                     │
+           Signs certificates
+                     │
+        ┌────────────┼────────────┐
+        ▼            ▼            ▼
+     APIM-1       APIM-2         MI-1
+     Cert A       Cert B        Cert C
+     Key A        Key B         Key C
+
+                  NGINX
+                     │
+              Trusts PARS CA
+                     │
+       Can validate all three
+```
+
+Each server receives its own certificate and private key.
+
+| Server | Certificate SAN |
+|---|---|
+| APIM-1 | `wso-apim-1.parspc.local` |
+| APIM-2 | `wso-apim-2.parspc.local` |
+| MI-1 | `wso-mi-1.parspc.local` |
+| MI-2 | `wso-mi-2.parspc.local` |
+
+These are proposed names, subject to your DNS and PKI policies.
+
+When adding APIM-3, you request a certificate for APIM-3. Existing certificates remain valid.
+
+One detail specific to your implementation is that NGINX currently hardcodes `proxy_ssl_name wso-apim-1`. We would need to adjust hostname verification before deploying individual node certificates. [NGINX documentation](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_ssl_name)
+
+## 4. What happens to your three files?
+
+| File | Your current lab | With PARS PKI |
+|---|---|---|
+| `newkeystore.jks` | Internal keystore | Preserve and verify its encryption role |
+| `tlskeystore.jks` | Self-signed certificate and private key | CA-signed certificate, chain and private key |
+| `client-truststore.jks` | Individual trusted certificates | Trusted PARS CA certificate |
+| `parspc-tls.cer` on NGINX | Exported APIM certificate | PARS CA trust bundle |
+
+You can still use Java `keytool` to generate private keys, create CSRs and import the signed certificate replies. [Oracle keytool documentation](https://docs.oracle.com/en/java/javase/21/docs/specs/man/keytool.html)
+
+## 5. Certificate renewal example
+
+Imagine APIM-1's certificate expires tomorrow.
+
+| Action | Your shared self-signed design | PARS CA with individual certificates |
+|---|---|---|
+| Generate replacement certificate | Yes | Yes |
+| Update APIM-1 | Yes | Yes |
+| Update APIM-2 | Yes, to maintain shared identity | No |
+| Update NGINX trust | Yes | Usually no |
+| Update Java truststores | Where directly trusted | Usually no |
+| Change internal encryption key | No | No |
+
+## 6. My proposed architecture for PARS
+
+```text
+                 Consumers
+                     │
+              Public CA certificate
+                     │
+                   NGINX
+                     │
+              PARS CA certificates
+                     │
+            ┌────────┴────────┐
+          APIM-1            APIM-2
+            └────────┬────────┘
+                     │
+              PARS CA certificates
+                     │
+            ┌────────┴────────┐
+           MI-1              MI-2
+            └────────┬────────┘
+                     │
+              Backend services
+```
+
+**My recommendation is to combine both certificate authorities.**
+
+- **Public CA** for NGINX and consumer-facing endpoints.
+- **PARS internal CA** for APIM, MI, PostgreSQL, OpenSearch and internal HTTPS services.
+- **Self-signed certificates** for isolated development and lab environments.
+
+The biggest advantage for your particular architecture is that you can manage each node's certificate independently while keeping a common trust infrastructure.
+
+I would record this as a proposed production decision, pending confirmation of your PKI server's capabilities.
+
+## User
+
+lets use pki how does this effect current impel
+
+
+## Assistant (update)
+
+I’ll check your Linux configuration and PESB’s current TLS settings to see exactly what adopting PARS PKI changes.
+
+## Assistant
+
+Let's adopt **PARS PKI for internal production certificates** and keep the public wildcard certificate on the load balancer.
+
+This affects both your Linux WSO2 implementation and the existing PESB architecture. The application logic and API contracts can remain unchanged.
+
+## 1. How your WSO2 architecture changes
+
+| Component | Current Linux lab | Proposed production |
+|---|---|---|
+| NGINX public certificate | Self-signed | Public `*.parspc.ir` |
+| APIM-1 certificate | Shared self-signed | Individual PKI-issued |
+| APIM-2 certificate | Shared self-signed | Individual PKI-issued |
+| MI certificate | HTTP used for Phonebook | PKI-issued HTTPS |
+| NGINX upstream trust | `parspc-tls.cer` | PARS CA bundle |
+| Java truststore | Individual certificates | PARS CA trust |
+| Internal encryption | Existing configuration | Preserve and verify |
+| PostgreSQL | Lab SSL disabled | PKI-issued certificate with verification |
+
+## 2. New architecture
+
+```mermaid
+flowchart TD
+    CA["PARS PKI Server<br/>Internal CA"]
+    PUB["Public CA"]
+    C["Consumers"]
+    N["NGINX"]
+    A1["APIM-1"]
+    A2["APIM-2"]
+    M1["MI-1"]
+    M2["MI-2"]
+    DB["PostgreSQL"]
+    OS["OpenSearch"]
+
+    PUB -.->|Signs wildcard| N
+    CA -.->|Signs| A1
+    CA -.->|Signs| A2
+    CA -.->|Signs| M1
+    CA -.->|Signs| M2
+    CA -.->|Signs| DB
+    CA -.->|Signs| OS
+
+    C -->|HTTPS| N
+    N -->|HTTPS| A1
+    N -->|HTTPS| A2
+    A1 <-->|Event Hub TLS| A2
+    A1 -->|HTTPS| M1
+    A2 -->|HTTPS| M2
+    A1 -->|TLS| DB
+    A2 -->|TLS| DB
+```
+
+The dotted lines represent certificate issuance. The PKI server does not participate in every API request.
+
+## 3. What changes inside your three WSO2 files?
+
+### `tlskeystore.jks` — Changes
+
+Previously, you generated a self-signed certificate and copied the same keystore to both nodes.
+
+Now each node would have its own TLS identity.
+
+```text
+APIM-1
+└── tlskeystore.jks
+    ├── Private Key A
+    ├── APIM-1 certificate signed by PARS
+    └── Certificate chain
+
+APIM-2
+└── tlskeystore.jks
+    ├── Private Key B
+    ├── APIM-2 certificate signed by PARS
+    └── Certificate chain
+```
+
+You still use Java `keytool`. The workflow changes slightly.
+
+```text
+Generate private key
+        ↓
+Generate CSR
+        ↓
+Submit CSR to PARS PKI
+        ↓
+Receive signed certificate
+        ↓
+Import certificate into tlskeystore.jks
+```
+
+The private key stays on its respective server throughout this process. [Oracle keytool documentation](https://docs.oracle.com/en/java/javase/21/docs/specs/man/keytool.html)
+
+### `client-truststore.jks` — Changes
+
+You would add the trusted PARS CA certificate to each runtime that needs it.
+
+```text
+client-truststore.jks
+├── Existing trusted certificates
+├── PARS Root CA
+└── Other required trust anchors
+```
+
+When APIM-1 receives a renewed certificate from the same trusted CA, APIM-2 generally requires no truststore update.
+
+### `newkeystore.jks` — Preserve
+
+PKI adoption does not require changing this file.
+
+We still need to verify APIM 4.7's symmetric encryption configuration before implementation, as previously documented.
+
+## 4. What changes in NGINX?
+
+Your current configuration includes:
+
+```nginx
+proxy_ssl_verify on;
+proxy_ssl_name wso-apim-1;
+proxy_ssl_trusted_certificate /etc/nginx/ssl/parspc-tls.cer;
+```
+
+With PKI, the trust file changes to something like:
+
+```nginx
+proxy_ssl_verify on;
+proxy_ssl_server_name on;
+proxy_ssl_trusted_certificate /etc/nginx/ssl/pars-ca-chain.pem;
+```
+
+**There is one important issue we must resolve.**
+
+Your current configuration hardcodes `wso-apim-1` as the verification name. That works with your shared certificate. Individual certificates require an appropriate verification name for each upstream.
+
+One practical solution is to include a common internal service name in each certificate alongside its individual hostname.
+
+```text
+APIM-1 certificate SAN
+├── wso-apim-1.parspc.local
+└── apim-cluster.parspc.local
+
+APIM-2 certificate SAN
+├── wso-apim-2.parspc.local
+└── apim-cluster.parspc.local
+```
+
+NGINX could then use:
+
+```nginx
+proxy_ssl_name apim-cluster.parspc.local;
+```
+
+Each node retains its own private key. The Event Hub can use individual node names. These proposed names require DNS and PKI policy confirmation. [NGINX TLS verification documentation](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_ssl_name)
+
+## 5. How this affects existing PESB
+
+Your colleague has already implemented part of this approach.
+
+The PESB repository contains [PARSPC-CA-2026.crt](https://github.com/SeerFate/PESB/blob/110a890/deploy/pki/PARSPC-CA-2026.crt).
+
+| PESB component | Current configuration | Proposed improvement |
+|---|---|---|
+| Caddy | Public wildcard certificate | Retain public certificate at NGINX after migration |
+| APIM | Image-provided identity by default | PKI-issued identity |
+| APIM truststore | PARS CA imported | Retain verified CA trust |
+| Caddy → APIM | HTTP or skipped TLS verification | Verified HTTPS |
+| MI → SQL Adapter | HTTP + internal key | HTTPS + internal key |
+| SQL Server | Certificate verification skipped | Verified server certificate |
+| RabbitMQ | AMQPS configured | Verify existing certificate and trust |
+| Cross Orchestrator | Plant CA-issued TLS documented | Retain and validate |
+
+Sources: [PESB Compose](https://github.com/SeerFate/PESB/blob/110a890/docker-compose.yml) · [Caddy configuration](https://github.com/SeerFate/PESB/blob/110a890/deploy/caddy/Caddyfile)
+
+## 6. What we need from your PKI administrator
+
+Before implementation, I would ask these seven questions:
+
+1. Is the PKI Microsoft Active Directory Certificate Services (AD CS)?
+2. Can we submit CSRs generated by Java `keytool`?
+3. Can we request multiple DNS SANs?
+4. Does the CA support short hostnames or require FQDNs?
+5. What is the maximum certificate validity period?
+6. Can we obtain the root and intermediate CA certificates?
+7. Is automated certificate renewal available?
+
+## 7. Our decision so far
+
+| Decision | Status |
+|---|---|
+| Use PARS PKI internally | ✅ Agreed |
+| Keep public certificate on load balancer | Recommended |
+| Individual TLS keys per node | Recommended |
+| Common cluster SAN | Proposed |
+| Internal DNS naming convention | Pending |
+| Certificate lifetime | Pending |
+| Automatic renewal | Pending |
+| APIM 4.7 encryption verification | Pending |
+
+I would leave your working lab intact while we establish the PKI requirements. We can then test certificate replacement on the lab before applying it to production.
+
+**The biggest architectural benefit is that adding a new WSO2 node no longer requires regenerating the shared TLS certificate across the entire cluster.**
+
+## User
+
+read  the docs and see what is the flow
+
+
+## Assistant (update)
+
+I’ll trace the request and certificate flows in your Linux docs and PESB, then show where PARS PKI fits and which connections still use HTTP.
+
+## Assistant
+
+I found something important in your **[production.md](https://github.com/fard1n/wso2-docs/blob/d338d80/linux/docs/production.md#L533)**. You had already discussed the internal Windows CA during your original WSO2 implementation.
+
+Your documentation actually proposes a **hybrid certificate architecture**.
+
+## 1. Certificate flow in your original documentation
+
+```mermaid
+flowchart TD
+    C["Browser / API Consumer"]
+    N["NGINX"]
+    A1["APIM-1"]
+    A2["APIM-2"]
+    M["Micro Integrator"]
+    DB["PostgreSQL"]
+    AD["Active Directory"]
+    CA["PARS Internal CA"]
+    PUB["Certum Public CA"]
+
+    PUB -.->|Wildcard certificate| N
+    C -->|HTTPS 443| N
+    N -->|Self-signed TLS| A1
+    N -->|Self-signed TLS| A2
+    A1 <-->|TLS 9711| A2
+    A1 -->|HTTP 8290| M
+    A2 -->|HTTP 8290| M
+    A1 -->|JDBC| DB
+    A2 -->|JDBC| DB
+    A1 -->|LDAPS 636| AD
+    A2 -->|LDAPS 636| AD
+    CA -.->|Signs| DB
+    CA -.->|Signs| AD
+```
+
+This combines your implemented lab routing with the production certificate choices documented for PostgreSQL, AD and NGINX.
+
+## 2. What your documentation originally decided
+
+| Connection | Original documented approach |
+|---|---|
+| Client → NGINX | Public Certum wildcard in production |
+| NGINX → APIM | Java-generated self-signed certificate |
+| APIM-1 ↔ APIM-2 | Same self-signed TLS certificate on port 9711 |
+| APIM → MI | HTTP on 8290 in the Phonebook lab |
+| MI → Publisher | HTTPS through NGINX |
+| APIM → PostgreSQL | Internal CA proposed for production |
+| APIM → Active Directory | Internal CA with LDAPS |
+| APIM → PSSO | Trust internal PARS CA |
+| Consumer authentication | OAuth2 / PSSO |
+
+Your original reasoning for keeping APIM self-signed was the **10-year certificate lifetime and simpler renewal management**.
+
+Sources: [Production notes](https://github.com/fard1n/wso2-docs/blob/d338d80/linux/docs/production.md#L533) · [Certificate guide](https://github.com/fard1n/wso2-docs/blob/d338d80/linux/docs/certificates.md) · [Linux implementation](https://github.com/fard1n/wso2-docs/blob/d338d80/linux/docs/implementing.md)
+
+## 3. How the new PKI decision changes this
+
+| Component | Original approach | New proposal |
+|---|---|---|
+| NGINX public certificate | Certum wildcard | Same |
+| APIM TLS certificate | Self-signed | PARS CA-issued |
+| APIM private keys | Shared | Individual |
+| NGINX upstream trust | `parspc-tls.cer` | PARS CA bundle |
+| Event Hub TLS | Self-signed | PARS CA-issued |
+| MI runtime endpoint | HTTP | Verified HTTPS |
+| PostgreSQL | Internal CA planned | Internal CA |
+| LDAPS | Internal CA planned | Internal CA |
+| Internal encryption | Existing keys | Preserve pending verification |
+
+## 4. How certificate generation would flow
+
+```mermaid
+sequenceDiagram
+    participant A as APIM-1
+    participant P as PARS PKI
+    participant N as NGINX
+
+    A->>A: Generate private key using keytool
+    A->>A: Generate CSR with SAN names
+    A->>P: Submit CSR
+    P->>P: Validate and sign request
+    P-->>A: Return signed certificate
+    A->>A: Import into tlskeystore.jks
+    P-->>N: Distribute trusted CA certificate
+    N->>A: Establish HTTPS connection
+    A-->>N: Present server certificate
+    N->>N: Validate chain and hostname
+```
+
+The same issuance process can be repeated for APIM-2 and MI nodes.
+
+## 5. Something we should correct in your documentation
+
+Your production notes recommend PostgreSQL:
+
+```properties
+sslmode=require
+```
+
+For full certificate and hostname verification, I recommend:
+
+```properties
+sslmode=verify-full
+```
+
+The PostgreSQL JDBC driver distinguishes transport encryption from certificate and hostname verification. [Official PostgreSQL JDBC SSL documentation](https://jdbc.postgresql.org/documentation/ssl/)
+
+## 6. My assessment after reading your original decisions
+
+Your original design was reasonable. You had already considered the company PKI and deliberately limited its use to selected services.
+
+The remaining decision is whether extending PKI to APIM and MI is worth the additional renewal responsibilities.
+
+**Before finalizing that decision, I would establish three things with your PKI team:**
+
+1. How long can they issue server certificates for?
+2. Can they issue certificates containing multiple custom SANs?
+3. Can certificate renewal be automated for Linux servers?
+
+These answers will determine whether PKI-issued certificates are operationally preferable to your existing 10-year self-signed APIM certificate.
+
+We should also retain your original design as a documented alternative while evaluating the new one.
+
+## User
+
+why would client needs to connect to nginx
+
+
+## Assistant
+
+Because in your architecture, **NGINX is the single entry point to both WSO2 API Manager nodes.**
+
+Imagine the Phonebook application wants to call an API.
+
+It sends a request to:
+
+```text
+https://api.parspc.ir/phonebook/1.0.0/phones
+```
+
+Your DNS resolves `api.parspc.ir` to the NGINX server.
+
+```mermaid
+flowchart TD
+    C["Client / Application"]
+    D["DNS"]
+    N["NGINX<br/>172.27.25.22"]
+    A1["APIM-1<br/>172.27.25.10"]
+    A2["APIM-2<br/>172.27.25.11"]
+
+    C -->|Resolve api.parspc.ir| D
+    D -->|172.27.25.22| C
+    C -->|HTTPS 443| N
+    N -->|HTTPS 8243| A1
+    N -->|HTTPS 8243| A2
+```
+
+### Why use NGINX?
+
+| Responsibility | Benefit |
+|---|---|
+| Load balancing | Distributes requests between APIM nodes |
+| High availability | Routes traffic to the remaining healthy node when one fails |
+| Certificate management | Centralizes the public wildcard certificate |
+| Single entry point | Consumers only need to know `api.parspc.ir` |
+| Network isolation | APIM nodes can remain internal |
+| Maintenance | You can restart one APIM node while the other serves traffic |
+
+### Can the client connect directly to APIM?
+
+Technically, yes.
+
+```text
+Client → https://wso-apim-1:8243
+```
+
+But that bypasses NGINX. If APIM-1 goes down, that client loses its connection even when APIM-2 is healthy.
+
+### Which clients connect to NGINX?
+
+| Client | Destination |
+|---|---|
+| API consumer | `https://api.parspc.ir` |
+| Developer | `https://devportal.parspc.ir/devportal` |
+| API publisher | `https://publisher.parspc.ir/publisher` |
+| Administrator | `https://admin.parspc.ir/admin` |
+
+All four hostnames point to NGINX, which forwards requests to the appropriate WSO2 endpoint.
+
+The client doesn't need to know that NGINX exists. It simply calls the API address you provide. DNS and NGINX handle the rest.
+
+## User
+
+what?
+phonebook send request to caddy server
+
+
+## Assistant
+
+You're right. I mixed up the two architectures.
+
+**Your current PESB implementation:**
+
+```text
+Phonebook Application
+        ↓ HTTPS 443
+pesb.parspc.ir
+        ↓
+      Caddy
+        ↓ HTTP 8280
+WSO2 API Manager
+        ↓ HTTP 8290
+WSO2 Micro Integrator
+        ↓ HTTP 5082
+Pesb.SqlAdapter
+        ↓
+Provider Database
+```
+
+**Your separate WSO2 Linux lab:**
+
+```text
+API Consumer
+        ↓ HTTPS 443
+api.parspc.ir
+        ↓
+      NGINX
+        ↓ HTTPS 8243
+APIM-1 or APIM-2
+        ↓
+Micro Integrator
+        ↓
+Phonebook Database
+```
+
+There is also a fundamental difference in Phonebook's role.
+
+| | Current PESB | Your WSO2 lab |
+|---|---|---|
+| Phonebook role | API consumer and provider | Database provider in your MI example |
+| Reverse proxy | Caddy | NGINX |
+| Public hostname | `pesb.parspc.ir` | `api.parspc.ir` |
+| Database access | PESB adapter | MI JDBC |
+
+In the current implementation, Phonebook calls Caddy to retrieve attendance and presence information from PESB.
+
+Your WSO2 lab exposes Phonebook's own database through MI.
+
+These are two different use cases, and I should have kept them separate.
+
+## User
+
+lets forget about that for now keep in mind ehck that later on
+now focus on certificate and pki 
+
+
+## Assistant
+
+I’ll keep the Phonebook routing question open for later. For now, let’s focus on **how PARS PKI changes the certificates you created with Java**.
+
+In your Linux lab, you generated one self-signed APIM certificate and copied its public certificate, `parspc-tls.cer`, to NGINX. With PARS PKI, you can still use Java `keytool`. The difference is **who signs the certificate and what NGINX trusts**.
+
+| Step | Your current lab | With PARS PKI |
+|---|---|---|
+| Generate the private key | Java `keytool` | Java `keytool` on each APIM node |
+| Sign the server certificate | APIM signs its own certificate | PARS CA signs each node’s certificate request |
+| Store the private key and signed certificate | `tlskeystore.jks` | `tlskeystore.jks` on each node |
+| Configure NGINX trust | Trust `parspc-tls.cer` directly | Trust the PARS CA through a PEM file |
+| Renew a node certificate | Update clients that trust the old certificate directly | Usually update only that node if the issuer stays trusted and the names still match |
+
+The most important detail for your setup is **which name NGINX checks**. Your lab fixes that name to `wso-apim-1`, even when it connects to APIM-2. That works today because the shared certificate covers both names. If APIM-2 gets an individual certificate covering only `wso-apim-2`, NGINX will reject it while it still expects `wso-apim-1`. [Your NGINX configuration](https://github.com/fard1n/wso2-docs/blob/d338d80/linux/docs/implementing.md#L688)
+
+One option is to give each node its own private key and include a common service name in both certificates. NGINX would verify that shared name, while the APIM nodes would use their individual names for Event Hub connections. Before choosing the names, we need to confirm what SANs the PARS CA will issue.
+
+## User
+
+what pki give certificate for all the parspc.local
+
+
+## Assistant (update)
+
+I’ll check how a `*.parspc.local` wildcard would match your APIM names and what that means for NGINX.
+
+## Assistant
+
+If your PKI team can issue a wildcard certificate for **`*.parspc.local`**, it could simplify your internal WSO2 architecture considerably.
+
+### What would it cover?
+
+| Hostname | Covered |
+|---|---|
+| `wso-apim-1.parspc.local` | ✅ |
+| `wso-apim-2.parspc.local` | ✅ |
+| `wso-apim-10.parspc.local` | ✅ |
+| `wso-mi-1.parspc.local` | ✅ |
+| `wso-apim-database.parspc.local` | ✅ |
+| `wso-apim-1` | ❌ |
+| `apim.wso2.parspc.local` | ❌ |
+| `api.parspc.ir` | ❌ |
+
+A wildcard covers exactly one DNS label. [RFC 9525](https://www.rfc-editor.org/rfc/rfc9525.html)
+
+### Your architecture could become
+
+```text
+Public CA
+└── *.parspc.ir
+    └── NGINX
+
+PARS Internal PKI
+└── *.parspc.local
+    ├── APIM-1
+    ├── APIM-2
+    ├── MI-1
+    ├── MI-2
+    └── Future nodes
+```
+
+### What changes in your files?
+
+```text
+tlskeystore.jks
+├── Private key
+├── *.parspc.local certificate
+└── Certificate chain
+
+client-truststore.jks
+└── PARS CA certificate
+
+newkeystore.jks
+└── Preserved
+```
+
+You would no longer need to manually include future node names from 1 through 9 in your SAN list.
+
+However, you would need to change your NGINX and Event Hub certificate verification names to FQDNs.
+
+### My recommendation
+
+I would prefer requesting a more restricted wildcard specifically for WSO2:
+
+```text
+*.wso2.parspc.local
+```
+
+Then use:
+
+```text
+apim1.wso2.parspc.local
+apim2.wso2.parspc.local
+mi1.wso2.parspc.local
+mi2.wso2.parspc.local
+```
+
+This gives you wildcard flexibility while limiting its security scope to WSO2 infrastructure. Sharing a company-wide wildcard private key across multiple servers increases the impact of a compromised server.
+
+**One important distinction:** Having an internal PKI that issues certificates for `parspc.local` does not automatically mean your company allows wildcard certificates. We need to confirm that with your PKI administrator.
+
+## User
+
+let summarize so I can viwe it better
+
+
+## Assistant
+
+## Certificate architecture — Summary
+
+### 1. The three WSO2 security files
+
+| File | Purpose | When to change |
+|---|---|---|
+| `newkeystore.jks` | Internal encryption material | Preserve it. Verify APIM 4.7 encryption settings |
+| `tlskeystore.jks` | Server certificate and private key | Certificate renewal or identity changes |
+| `client-truststore.jks` | Trusted certificates and CAs | When trust requirements change |
+
+### 2. Certificate options
+
+| Feature | Self-signed | Individual PKI | Wildcard PKI |
+|---|---|---|---|
+| Example | Your existing lab | `wso1.parspc.local` | `*.wso2.parspc.local` |
+| Issuer | Java `keytool` | PARS CA | PARS CA |
+| Adding nodes | May require new SANs | Request new certificate | Existing wildcard covers matching names |
+| Private key | Shared in your lab | Individual | Shared if deployed as one certificate |
+| Renewal | Manual trust updates | Usually straightforward | Update every node sharing it |
+| Security isolation | Moderate | Best | Lower |
+| Management complexity | Low initially | Moderate | Low initially |
+
+### 3. Proposed architecture
+
+```mermaid
+flowchart TD
+    PUB["Public CA"]
+    PKI["PARS Internal PKI"]
+
+    PUB --> W["*.parspc.ir"]
+    W --> N["NGINX"]
+
+    PKI --> I["Internal TLS certificates"]
+    I --> A1["APIM-1"]
+    I --> A2["APIM-2"]
+    I --> M1["MI-1"]
+    I --> M2["MI-2"]
+
+    PKI --> T["PARS CA public certificate"]
+    T --> NT["NGINX trusted CA file"]
+    T --> JT["client-truststore.jks"]
+```
+
+### 4. Who trusts whom?
+
+| Connection | Server presents | Client trusts |
+|---|---|---|
+| Browser → NGINX | Public wildcard | Public CA |
+| NGINX → APIM | Internal TLS certificate | PARS CA |
+| APIM-1 → APIM-2 | Internal TLS certificate | PARS CA |
+| APIM → MI over HTTPS | Internal TLS certificate | PARS CA |
+| APIM → PostgreSQL over TLS | Database certificate | PARS CA |
+| Fluent Bit → OpenSearch | OpenSearch certificate | PARS CA, if internally issued |
+
+### 5. Our decisions
+
+| Decision | Status |
+|---|---|
+| Use PARS internal PKI | ✅ Agreed |
+| Keep public wildcard on NGINX | Recommended |
+| Keep TLS and encryption keys separate | ✅ Agreed |
+| Individual certificates or internal wildcard | 🟡 Pending |
+| Internal DNS naming convention | 🟡 Pending |
+| Certificate lifetime and automatic renewal | 🟡 Pending |
+| APIM 4.7 symmetric encryption verification | 🟡 Pending |
+
+### 6. My recommendation
+
+- **Public:** `*.parspc.ir`
+- **Internal:** Individual PKI-issued certificates for each server.
+- **Alternative:** `*.wso2.parspc.local` if simpler management is a priority.
+- **Trust:** Distribute the PARS CA certificate to the appropriate truststores.
+- **Encryption:** Preserve existing encryption keys independently.
+
+The remaining architectural decision is whether to use **individual PKI certificates or a dedicated WSO2 wildcard certificate**.
+
+## User
+
+so tls keystore is like private key for os that act for wso
+
+
+## Assistant
+
+Almost. Think of `tlskeystore.jks` as **WSO2's TLS identity card and private key container**.
+
+It belongs to the WSO2 application, rather than the Linux operating system.
+
+```text
+Linux Server (wso-apim-1.parspc.local)
+│
+└── WSO2 API Manager
+    │
+    ├── tlskeystore.jks
+    │   ├── Private Key 🔑
+    │   ├── Server Certificate 📜
+    │   └── CA Certificate Chain
+    │
+    ├── client-truststore.jks
+    │   └── Trusted CA Certificates
+    │
+    └── newkeystore.jks
+        └── Internal cryptographic keys
+```
+
+### When NGINX connects to WSO2
+
+1. NGINX establishes an HTTPS connection to WSO2.
+2. WSO2 presents its certificate from `tlskeystore.jks`.
+3. NGINX validates the certificate against your company's PKI and checks the hostname.
+4. WSO2 proves ownership of the private key.
+5. An encrypted connection is established.
+
+**The private key never leaves WSO2 during this process.**
+
+### How to remember them
+
+| File | Purpose | Simple meaning |
+|---|---|---|
+| `tlskeystore.jks` | TLS identity | Who am I? |
+| `client-truststore.jks` | Certificate trust | Who do I trust? |
+| `newkeystore.jks` | Internal cryptographic operations | How do I protect internal secrets? |
+
+Your Linux server can have multiple applications, each with its own TLS identity, even though they run on the same operating system.
+
+## User
+
+so even if I use pki I should add that to this
+
+
+## Assistant (update)
+
+I’ll check the WSO2 guidance so it’s clear which certificate goes into each file.
+
+## Assistant
+
+Yes. **Even with your company's PKI, you still need `tlskeystore.jks`.**
+
+The difference is who signs the certificate.
+
+| | Your previous lab | Proposed production |
+|---|---|---|
+| Private key | Generated by Java | Generated by Java |
+| Certificate signed by | Yourself | Company PKI |
+| Stored in | `tlskeystore.jks` | `tlskeystore.jks` |
+| Trusted through | Manually distributed certificate | Company CA |
+
+### How it works with PKI
+
+```text
+WSO2 Server
+    │
+    ├── Generate private key
+    ├── Generate CSR (Certificate Signing Request)
+    │
+    ▼
+Company PKI
+    │
+    ├── Signs the certificate
+    │
+    ▼
+WSO2 Server
+    │
+    └── tlskeystore.jks
+        ├── Private Key
+        ├── PKI-signed Server Certificate
+        └── CA Certificate Chain
+```
+
+Meanwhile, `client-truststore.jks` contains your company's trusted CA certificate so WSO2 can trust other servers whose certificates it signs.
+
+This follows the [WSO2 keystore creation procedure](https://apim.docs.wso2.com/en/4.0.0/install-and-setup/setup/security/configuring-keystores/keystore-basics/creating-new-keystores/).
+
+**PKI replaces self-signing. It doesn't replace the keystore.**
+
+## User
+
+lets update that and let go
+
+
+## Assistant (update)
+
+I’ll update the migration handoff and Linux certificate docs, keeping the lab setup separate from the proposed PKI configuration.
+
+## User
+
+what remained now
+
+
+## Assistant (update)
+
+The PKI decision is settled. The remaining certificate questions are which names each node needs, what the company CA allows, and how renewal will work. PostgreSQL availability and recovery are next on the architecture review.
+
+## Assistant
+
+I updated the [certificate documentation](<C:/Users/Fardin/Documents/ChatGPT/wso2 migration/wso2-docs/linux/docs/certificates.md>) and migration handoff with our PKI decision. Changes are local, not pushed yet.
+
+## Where we stand
+
+| Area | Status |
+|---|---|
+| Linux VM architecture | ✅ Reviewed |
+| Partitioning and LVM | ✅ Updated |
+| Swap inside LVM | ✅ Decided |
+| Certificate and keystore roles | ✅ Reviewed |
+| Company PKI | ✅ Selected |
+| Certificate naming and renewal | 🟡 Pending |
+| APIM encryption key verification | 🟡 Implementation checklist |
+
+## What remains to review
+
+| Priority | Topic | What we need to understand |
+|---|---|---|
+| 1 | **PostgreSQL** | HA, replication, backups, storage, TLS and disaster recovery |
+| 2 | NGINX | High availability, load balancing and failover |
+| 3 | APIM | Clustering, synchronization and shared configuration |
+| 4 | Micro Integrator | HA, deployment and integration patterns |
+| 5 | API integration | PESB adapters versus WSO2 MI |
+| 6 | Authentication | PSSO, OAuth2, JWT and LDAP |
+| 7 | Networking | DNS, firewall rules, ports and network segmentation |
+| 8 | Observability | OpenSearch, Fluent Bit, logging and monitoring |
+| 9 | Deployment | CI/CD, configuration management and secrets |
+| 10 | Disaster recovery | Backup, restoration and failure scenarios |
+| 11 | Migration strategy | Compatibility, cutover and rollback |
+
+We also need to revisit the **Phonebook → Caddy → APIM** request flow that we postponed.
+
+## My recommendation
+
+Let's move to **PostgreSQL** next.
+
+Your APIM architecture already has two nodes for availability, but we need to understand what happens when the shared database goes down.
+
+```text
+             NGINX
+            /     \
+       APIM-1     APIM-2
+            \     /
+           PostgreSQL
+                ↑
+       Single point of failure?
+```
+
+That's the next important architectural question.
+
+The transition plan remains empty, as requested.
+
+## User
+
+Certificate naming and renewal
+APIM encryption key verification
+
+
+## Assistant (update)
+
+I’ll check the lab configuration and WSO2’s APIM 4.7 guidance to separate what we can decide now from what needs verification on the servers.
+
+## Assistant
+
+Let's finish these two topics before moving to PostgreSQL.
+
+# 1. Certificate naming and renewal
+
+Since we have company PKI, I recommend the following structure.
+
+### Certificate naming
+
+| Server | Certificate SANs |
+|---|---|
+| APIM-1 | `wso-apim-1.parspc.local` and `apim.parspc.local` |
+| APIM-2 | `wso-apim-2.parspc.local` and `apim.parspc.local` |
+| MI-1 | `wso-mi-1.parspc.local` and `mi.parspc.local` |
+| MI-2 | `wso-mi-2.parspc.local` and `mi.parspc.local` |
+| PostgreSQL | `wso-apim-database.parspc.local` |
+| NGINX | `*.parspc.ir` — public certificate |
+
+These are proposed names, subject to your DNS and PKI policies.
+
+```text
+                 Company PKI
+                      │
+          ┌───────────┴───────────┐
+          ▼                       ▼
+       APIM-1                  APIM-2
+    ┌────────────────┐     ┌────────────────┐
+    │ Private Key A  │     │ Private Key B  │
+    │ Certificate A  │     │ Certificate B  │
+    │ Company CA     │     │ Company CA     │
+    └────────────────┘     └────────────────┘
+```
+
+Each node has its own private key, while both certificates include the shared service name.
+
+NGINX can therefore verify either APIM node using:
+
+```nginx
+proxy_ssl_verify on;
+proxy_ssl_name apim.parspc.local;
+proxy_ssl_server_name on;
+proxy_ssl_trusted_certificate /etc/nginx/ssl/parspc-ca.pem;
+```
+
+Your lab currently uses `wso-apim-1` as the verification name. We would change that for production. [NGINX documentation](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
+
+### Certificate renewal
+
+| Setting | My recommendation |
+|---|---|
+| Validity | 1 year, subject to PKI policy |
+| Expiration alerts | 60, 30, 14 and 7 days |
+| Renewal | Automated where supported |
+| Deployment | One node at a time |
+| Monitoring | Centralized certificate expiration monitoring |
+
+**The biggest advantage of PKI** is that when APIM-1 renews its certificate under the same trusted CA chain, you normally don't need to update APIM-2's truststore or NGINX's trusted CA file.
+
+---
+
+# 2. APIM encryption key verification
+
+This is particularly important because of your original understanding of `newkeystore.jks`.
+
+WSO2 APIM 4.7 uses symmetric encryption by default.
+
+There are four things we need to distinguish.
+
+| Component | Purpose | Same across APIM nodes? |
+|---|---|---|
+| `tlskeystore.jks` | HTTPS identity | No, preferably individual |
+| `client-truststore.jks` | Trusted certificates | Consistent trust configuration |
+| `newkeystore.jks` | Internal cryptographic operations | Preserve existing shared configuration |
+| `[encryption] key` | Symmetric encryption of protected secrets | **Yes** |
+
+### Why the same encryption key?
+
+```text
+        APIM-1                  APIM-2
+     Encryption Key A        Encryption Key A
+            │                       │
+            │ Encrypt               │ Decrypt
+            ▼                       ▼
+       ┌────────────────────────────────┐
+       │       Shared PostgreSQL        │
+       │       Encrypted secrets       │
+       └────────────────────────────────┘
+```
+
+If APIM-1 encrypts a protected value, APIM-2 must be able to decrypt it.
+
+WSO2 explicitly warns that independent first starts can generate different random encryption keys. [Official WSO2 encryption documentation](https://apim.docs.wso2.com/en/latest/install-and-setup/setup/security/encryption/symmetric-encryption/)
+
+### What happened in your lab?
+
+You cloned APIM-1 to create APIM-2, so there is a possibility that you already copied the generated encryption key.
+
+We need to verify these sections on both servers in `repository/conf/deployment.toml`:
+
+```toml
+[encryption]
+key = "<protected-value>"
+
+[keystore.internal]
+# Internal keystore configuration
+
+[keystore.tls]
+# TLS keystore configuration
+```
+
+We haven't inspected the running servers yet.
+
+**Do not regenerate or replace any existing encryption key before verification.** Existing encrypted secrets could become unreadable.
+
+---
+
+## The important distinction
+
+| | TLS certificate | Symmetric encryption key |
+|---|---|---|
+| Issued by | Company PKI | Generated securely for APIM |
+| Individual per node | Yes, recommended | No |
+| Regular renewal | Yes | Controlled key rotation |
+| Protects | Network communication | Stored protected secrets |
+| Replacement | Routine renewal | Requires careful migration |
+
+My recommendation is to finalize the certificate naming with your PKI team and keep encryption verification as a mandatory implementation checkpoint.
+
+## User
+
+why would I need bothe wsopim1 and 2 and apim
+
+
+## Assistant
+
+Because they serve two different purposes. However, **you don't necessarily need all three names.**
+
+### Individual node names
+
+- `wso-apim-1.parspc.local`
+- `wso-apim-2.parspc.local`
+
+Used when communicating directly with a specific node, such as APIM event hub communication over port `9711`.
+
+### Shared service name
+
+- `apim.parspc.local`
+
+Used when NGINX wants to verify either backend using the same hostname.
+
+```text
+                   NGINX
+           Verify: apim.parspc.local
+                     │
+             ┌───────┴───────┐
+             ▼               ▼
+          APIM-1           APIM-2
+             │               │
+ Certificate SANs      Certificate SANs
+ ├ wso-apim-1          ├ wso-apim-2
+ └ apim                └ apim
+```
+
+### What if we remove the shared name?
+
+You have three options:
+
+| Option | Certificate configuration | Complexity |
+|---|---|---|
+| Individual | Each node has its own hostname, with per-node NGINX verification | Higher |
+| Shared SAN | Each node has its own hostname plus `apim.parspc.local` | Low |
+| Wildcard | `*.parspc.local` | Lowest, but broader security exposure |
+
+**The shared name is primarily for simplifying NGINX certificate verification.** It is not a WSO2 requirement.
+
+Also, `apim.parspc.local` doesn't necessarily need a DNS record if NGINX uses it exclusively for certificate verification and connects through separately configured upstream addresses.
+
+## User
+
+why not using wildcard
+
+
+## Assistant (update)
+
+I’ll check how wildcard matching applies to your node names and what it would mean if one node’s private key leaked.
+
+## Assistant
+
+We absolutely can use a wildcard certificate. In fact, considering your original concern about adding every new node to the SAN list, it makes sense.
+
+## Option 1 — Company-wide wildcard
+
+Request from your PKI team:
+
+```text
+*.parspc.local
+```
+
+| Hostname | Covered |
+|---|---|
+| `wso-apim-1.parspc.local` | ✅ |
+| `wso-apim-2.parspc.local` | ✅ |
+| `wso-apim-10.parspc.local` | ✅ |
+| `wso-mi-1.parspc.local` | ✅ |
+| `wso-opensearch.parspc.local` | ✅ |
+| `wso-apim-1` | ❌ |
+| `apim-1.wso2.parspc.local` | ❌ |
+
+The disadvantage is that a compromised wildcard private key could allow impersonation of unrelated company servers under the same domain.
+
+## Option 2 — Dedicated WSO2 wildcard ⭐
+
+This is what I would recommend if you want wildcard certificates.
+
+Ask your infrastructure team for a dedicated DNS subdomain and a certificate covering:
+
+```text
+*.wso2.parspc.local
+```
+
+```text
+               Company PKI
+                    │
+          *.wso2.parspc.local
+                    │
+    ┌───────────────┼───────────────┐
+    │               │               │
+  APIM-1          APIM-2           MI-1
+```
+
+Your server names become:
+
+- `apim-1.wso2.parspc.local`
+- `apim-2.wso2.parspc.local`
+- `mi-1.wso2.parspc.local`
+- `mi-2.wso2.parspc.local`
+- `opensearch.wso2.parspc.local`
+
+You can add future nodes without modifying the certificate's SAN list.
+
+## Comparison
+
+| Feature | Individual | Company wildcard | WSO2 wildcard |
+|---|---|---|---|
+| Adding new nodes | New certificate | Easy | Easy |
+| Renewal management | More certificates | Simple if shared | Simple if shared |
+| Security isolation | Excellent | Poor | Moderate |
+| Future scalability | Good | Excellent | Excellent |
+| Exposure if key leaks | One node* | Entire matching domain | WSO2 subdomain |
+
+*Assuming only node-specific SANs. Sharing one wildcard certificate also means sharing its private key, so compromise requires replacing it everywhere it is deployed. [RFC 9525](https://www.rfc-editor.org/rfc/rfc9525.html#section-7.1).
+
+## My recommendation for our architecture
+
+| Location | Certificate |
+|---|---|
+| NGINX external | Public `*.parspc.ir` |
+| WSO2 internal | Company PKI `*.wso2.parspc.local` |
+| PostgreSQL | Individual PKI certificate |
+| `client-truststore.jks` | Company CA certificates |
+| `newkeystore.jks` | Preserve existing configuration |
+
+**This achieves what you originally wanted in your lab when you added `wso-apim-1` through `wso-apim-9`, without having to predict how many nodes you will eventually deploy.**
+
+## User
+
+that makes it over compilcated 1 is fine
+
+
+## Assistant
+
+Agreed. Let's keep it simple and select **Option 1 — `*.parspc.local`**, subject to your company's PKI policy.
+
+| Component | Certificate |
+|---|---|
+| NGINX external | Public `*.parspc.ir` |
+| APIM-1 | Internal `*.parspc.local` |
+| APIM-2 | Internal `*.parspc.local` |
+| MI-1 | Internal `*.parspc.local` |
+| MI-2 | Internal `*.parspc.local` |
+| `client-truststore.jks` | Company CA certificates |
+| `newkeystore.jks` | Preserve existing configuration |
+
+**Implementation rules**
+
+- Use FQDNs for all internal TLS connections.
+- Keep hostname verification enabled.
+- Monitor certificate expiration centrally.
+- Protect the wildcard private key carefully because of its domain-wide scope.
+
+No additional DNS subdomain or individual SAN management is required.
+
+We can now move on to **APIM encryption key verification**.
+
+## User
+
+now what
+
+
+## Assistant
+
+Next is **APIM encryption key verification**.
+
+We have settled the certificate design. Now we need to understand exactly what protects sensitive data inside WSO2.
+
+There are three questions remaining:
+
+1. **What does `newkeystore.jks` actually encrypt in APIM 4.7?**
+2. **What is the `[encryption] key` in `deployment.toml`, and how does it differ from `newkeystore.jks`?**
+3. **When adding a new APIM node, which files and keys must be copied, and which can be generated independently?**
+
+This is especially important because you previously mentioned that you generated one keystore only once and copied it across nodes.
+
+After resolving this, we can move to PostgreSQL architecture and high availability.
+
+## User
+
+ok
+
+
+## Assistant (update)
+
+I’ll compare your Linux lab notes with WSO2’s APIM 4.7 documentation to identify which keys the two nodes need to share.
+
+## Assistant
+
+Let's start with what you implemented in your lab.
+
+You generated `newkeystore.jks` once on APIM-1 and copied it to APIM-2 when cloning the server.
+
+Your understanding was that this file protects sensitive information stored in the database.
+
+**There is an important detail in APIM 4.7 that we need to account for.**
+
+## 1. Two different encryption mechanisms
+
+| | `newkeystore.jks` | `[encryption] key` |
+|---|---|---|
+| Type | Asymmetric key pair | Symmetric secret key |
+| Contains | Private key and certificate | Secret key |
+| Configuration | `[keystore.internal]` | `[encryption]` |
+| Purpose | Configured internal cryptographic operations | Encryption of stored sensitive values |
+| Managed by company PKI | No requirement | No |
+| Regular TLS renewal | No | No |
+
+## 2. What does the symmetric key protect?
+
+According to [WSO2 documentation](https://apim.docs.wso2.com/en/latest/install-and-setup/setup/security/encryption/symmetric-encryption/), APIM uses AES-GCM symmetric encryption to protect sensitive information, including:
+
+- Backend API passwords and credentials
+- Key Manager secrets
+- Gateway credentials
+- API policy secrets
+- OAuth access and refresh tokens
+- Mediation policy secrets
+
+This is application-level encryption of sensitive values, rather than encryption of the entire PostgreSQL database.
+
+## 3. How it works in your architecture
+
+```text
+       APIM-1                         APIM-2
+  ┌─────────────────┐           ┌─────────────────┐
+  │ tlskeystore.jks │           │ tlskeystore.jks │
+  │ newkeystore.jks │           │ newkeystore.jks │
+  │ Encryption Key A│           │ Encryption Key A│
+  └────────┬────────┘           └────────┬────────┘
+           │                             │
+           │ Encrypt                     │ Decrypt
+           ▼                             ▼
+       ┌─────────────────────────────────────┐
+       │             PostgreSQL              │
+       │                                     │
+       │    Backend password: [encrypted]    │
+       └─────────────────────────────────────┘
+```
+
+Imagine you configure a backend API through Publisher on APIM-1.
+
+1. APIM-1 encrypts its backend password.
+2. The encrypted value is stored in PostgreSQL.
+3. APIM-1 goes down.
+4. APIM-2 retrieves the encrypted password.
+5. APIM-2 needs the same encryption key to decrypt it.
+
+## 4. What we need to verify in your lab
+
+On both APIM servers, we need to inspect:
+
+```text
+<APIM_HOME>/repository/conf/deployment.toml
+```
+
+Look for:
+
+```toml
+[encryption]
+key = "<secret>"
+```
+
+And:
+
+```toml
+[keystore.internal]
+file_name = "newkeystore.jks"
+```
+
+Because you cloned APIM-1, you may already have identical encryption keys. We haven't verified that yet.
+
+## 5. Our production rule
+
+| Operation | Action |
+|---|---|
+| Install first APIM | Provision encryption key once before first startup |
+| Add APIM-2 | Use the same encryption key |
+| Add APIM-3 in the future | Use the same encryption key |
+| Renew TLS certificate | Leave encryption key unchanged |
+| Restore database | Restore corresponding encryption key |
+| Change encryption key | Perform supported key rotation |
+
+**The encryption key is as important to disaster recovery as the database backup itself.**
+
+We should preserve both `newkeystore.jks` and the symmetric encryption key until we have verified precisely how your existing installation uses them.
+
+## User
+
+I mean I am looking for best practice
+
+
+## Assistant
+
+For your production architecture, I would follow WSO2's recommended encryption practices from day one, regardless of how we implemented the lab.
+
+## 1. Recommended production configuration
+
+| Component | Best practice |
+|---|---|
+| `tlskeystore.jks` | Company PKI-issued TLS certificate |
+| `client-truststore.jks` | Trusted company CA certificates |
+| `newkeystore.jks` | Dedicated internal keystore, generated once and preserved across APIM nodes |
+| `[encryption] key` | Explicitly generated 256-bit AES key shared across all APIM nodes |
+| Passwords and secrets | WSO2 Secure Vault or enterprise secrets manager |
+| Backups | Encrypted, access-controlled and stored separately from database backups |
+
+## 2. Generate the encryption key yourself
+
+Before starting the first production APIM node, generate a cryptographically secure key:
+
+```bash
+openssl rand -hex 32
+```
+
+Configure the same key on every APIM node:
+
+```toml
+[encryption]
+key = "<generated-64-character-hex-key>"
+```
+
+Protect the configured key using WSO2's Cipher Tool or a supported secrets management solution.
+
+**Never rely on automatically generated encryption keys in an HA environment.** WSO2 explicitly warns against this in its [official encryption documentation](https://apim.docs.wso2.com/en/latest/install-and-setup/setup/security/encryption/symmetric-encryption/).
+
+## 3. Recommended architecture
+
+```text
+                  Company PKI
+                       │
+                 TLS Certificates
+                       │
+           ┌───────────┴───────────┐
+           ▼                       ▼
+        APIM-1                  APIM-2
+     ┌──────────────┐        ┌──────────────┐
+     │ TLS Keystore │        │ TLS Keystore │
+     │ Truststore   │        │ Truststore   │
+     │ Internal Key │◄─Same─►│ Internal Key │
+     │ AES Key      │◄─Same─►│ AES Key      │
+     └──────┬───────┘        └──────┬───────┘
+            │                       │
+            └───────────┬───────────┘
+                        ▼
+                   PostgreSQL
+```
+
+## 4. Key lifecycle
+
+| Event | TLS certificate | Internal keystore | AES key |
+|---|---|---|---|
+| Initial deployment | Issue | Generate once | Generate once |
+| Adding APIM node | Provision | Copy securely | Provision same key |
+| TLS renewal | Renew | Unchanged | Unchanged |
+| Server replacement | Reprovision | Restore | Restore |
+| Key compromise | Replace affected certificate | Controlled rotation if affected | Controlled re-encryption if affected |
+
+## 5. Rules I would enforce
+
+- Separate development, testing and production encryption keys.
+- Never commit secrets or keystores to Git.
+- Never use the TLS private key for database secret encryption.
+- Maintain secure, versioned backups of encryption keys.
+- Test disaster recovery before going live.
+- Rotate encryption keys according to security policy using supported migration procedures.
+- Preserve existing PESB encryption material until migration is complete.
+
+**My recommendation is to make encryption key provisioning a mandatory prerequisite before the first production APIM startup.** This avoids having to re-encrypt existing data later.
+
+## User
+
+now check these on current impel
+
+
+## Assistant (update)
+
+I’ll check PESB’s deployment files and startup scripts against those practices, then separate what the repository proves from what needs a live server check.
+
+## Assistant
+
+I checked the current **PESB implementation** against our proposed production practices.
+
+The most important finding is that your colleague has already implemented AES-256 encryption, but at the **.NET application layer**, independently of WSO2.
+
+## 1. Current PESB vs proposed architecture
+
+| Component | Current PESB | Our proposed architecture |
+|---|---|---|
+| APIM version | 4.3.0 | 4.7.0 |
+| MI version | 4.3.0 | 4.5.0 |
+| Reverse proxy | Caddy | NGINX |
+| Public certificate | Configured PEM certificate | Public `*.parspc.ir` |
+| Internal company CA | ✅ Implemented for trust | Company PKI |
+| Custom APIM TLS keystore | ❌ No customization found | `tlskeystore.jks` |
+| Custom internal keystore | ❌ No customization found | `newkeystore.jks` |
+| APIM symmetric encryption key | ⚠️ No explicit configuration found | Explicit shared AES-256 key |
+| .NET symmetric encryption | ✅ AES-256-GCM | Preserve if retaining .NET services |
+| Backend certificate verification | ❌ Disabled on Caddy's APIM HTTPS connection | Enabled |
+| Gateway internal traffic | HTTP | HTTPS recommended |
+| Secrets management | Environment variables | Secure Vault / secrets manager |
+| APIM database | Persistent H2 | PostgreSQL |
+| Encryption key recovery | ⚠️ Unverified | Mandatory backup and recovery testing |
+
+## 2. What your colleague implemented correctly
+
+### AES-256 encryption
+
+PESB defines an environment variable:
+
+```text
+PESB_ENCRYPTION_KEY
+```
+
+It is shared between three services:
+
+```text
+            PESB_ENCRYPTION_KEY
+                     │
+        ┌────────────┼────────────┐
+        ▼            ▼            ▼
+   Control Plane  SQL Adapter  Presence Worker
+        │            │
+        ▼            ▼
+   ┌──────────────────────────────┐
+   │          SQL Server          │
+   │   Encrypted provider secrets │
+   └──────────────────────────────┘
+```
+
+I checked the actual implementation in [SecretProtector.cs](<C:/Users/Fardin/Documents/ChatGPT/wso2 migration/PESB/src/Pesb.Core/Security/SecretProtector.cs>).
+
+| Property | Implementation |
+|---|---|
+| Algorithm | AES-GCM |
+| Key size | 256 bits |
+| Key format | 64 hexadecimal characters |
+| Nonce | 12 randomly generated bytes |
+| Authentication tag | 16 bytes |
+| Storage encoding | Base64 |
+
+This is a sound encryption design worth preserving.
+
+### Company CA integration
+
+Your colleague also imports:
+
+```text
+PARSPC-CA-2026.crt
+```
+
+Into both:
+
+- Java's copied `cacerts` truststore
+- WSO2's `client-truststore.jks`
+
+This enables APIM to trust internal services such as PSSO.
+
+Source: [import-plant-ca.sh](<C:/Users/Fardin/Documents/ChatGPT/wso2 migration/PESB/deploy/wso2am/import-plant-ca.sh>)
+
+## 3. What needs improvement
+
+### A. Internal TLS
+
+Current PESB:
+
+```text
+             Client
+                │ HTTPS
+                ▼
+              Caddy
+                │ HTTP :8280
+                ▼
+               APIM
+                │ HTTP :8290
+                ▼
+                MI
+```
+
+Additionally, Caddy uses the following setting for APIM portal HTTPS connections:
+
+```caddy
+tls_insecure_skip_verify
+```
+
+That disables upstream certificate verification.
+
+Source: [Caddyfile](<C:/Users/Fardin/Documents/ChatGPT/wso2 migration/PESB/deploy/caddy/Caddyfile>)
+
+Our proposed implementation should use verified internal HTTPS backed by company PKI.
+
+### B. WSO2 encryption configuration
+
+PESB uses the standard Docker image:
+
+```yaml
+image: wso2/wso2am:4.3.0
+```
+
+I found no explicit provisioning of:
+
+- `[keystore.internal]`
+- `[keystore.tls]`
+- `[encryption] key`
+- Custom APIM identity keystores
+
+The deployment appears to rely on the image's existing configuration for these functions. We need to inspect the running container to confirm its effective configuration, especially because APIM 4.3 and 4.7 have different encryption behavior.
+
+### C. Key backup and recovery
+
+PESB has an H2 backup procedure, but I couldn't verify a corresponding encryption key backup and recovery procedure.
+
+That is an important migration consideration.
+
+## 4. The critical distinction
+
+We potentially have **two independent encryption keys** to manage.
+
+| | PESB encryption key | WSO2 encryption key |
+|---|---|---|
+| Configuration | `PESB_ENCRYPTION_KEY` | `[encryption] key` |
+| Owner | .NET services | APIM |
+| Protects | Provider credentials | WSO2-managed secrets |
+| Database | SQL Server | Target PostgreSQL |
+| Algorithm | AES-256-GCM | AES-256-GCM |
+| Should they share a key? | **No** | **No** |
+
+## 5. My recommendation
+
+Keep the good parts of your colleague's implementation and improve the WSO2 security configuration.
+
+- ✅ Preserve PESB's application-level encryption.
+- ✅ Preserve company CA integration.
+- ✅ Generate a separate APIM encryption key for the new production environment.
+- ✅ Implement dedicated WSO2 TLS and internal keystores.
+- ✅ Enable verified internal HTTPS.
+- ✅ Establish centralized secret management and recovery procedures.
+- ✅ Verify existing encryption dependencies before migrating data.
+
+**Do not discard `PESB_ENCRYPTION_KEY` during migration.** Existing encrypted provider credentials depend on it, even if we eventually replace the .NET SQL Adapter with MI.
+
+This assessment is based on the PESB repository at commit `110a890`. I haven't inspected the live containers or their actual secret values.
+
+## User
+
+lets go to other section
+
+
+## Assistant (update)
+
+Let’s move to PostgreSQL. I’ll check how your lab stores APIM data and what happens if the database server goes down.
+
+## Assistant
+
+# PostgreSQL architecture
+
+Let's start with what you implemented in your Linux lab.
+
+## 1. Your current architecture
+
+```text
+                   NGINX
+                  /     \
+                 /       \
+            APIM-1       APIM-2
+            Local H2     Local H2
+                 \       /
+                  \     /
+              PostgreSQL 18
+              wso-apim-database
+             ┌─────────────────┐
+             │ WSO2AM_DB       │
+             │ WSO2SHARED_DB   │
+             └─────────────────┘
+```
+
+According to your [database documentation](<C:/Users/Fardin/Documents/ChatGPT/wso2 migration/wso2-docs/linux/docs/database.md>), you configured two shared databases.
+
+| Database | Purpose | Location |
+|---|---|---|
+| `WSO2AM_DB` | APIs, subscriptions, tokens, OAuth and identity configuration | PostgreSQL |
+| `WSO2SHARED_DB` | Users, roles and registry | PostgreSQL |
+| `WSO2CARBON_DB` | Node-local Carbon data | Local H2 |
+
+MI does not have a dedicated WSO2 database in your architecture. Business databases remain separate, and analytics goes to OpenSearch.
+
+## 2. PESB vs your implementation
+
+| Feature | Current PESB | Your WSO2 lab |
+|---|---|---|
+| APIM database | Embedded H2 | PostgreSQL |
+| Business database | SQL Server | Separate provider databases |
+| APIM nodes | 1 | 2 |
+| Shared APIM database | No | Yes |
+| APIM failover | No | Tested |
+| Database failover | No evidence | Not implemented |
+| Database backup | H2 backup script | Needs production planning |
+
+## 3. The main architectural weakness
+
+You have two APIM servers, but only one PostgreSQL server.
+
+```text
+         APIM-1 ✅       APIM-2 ✅
+                 \       /
+                  \     /
+                PostgreSQL ❌
+```
+
+If PostgreSQL fails, both APIM nodes lose access to their shared database. Database-dependent operations will be affected, although some cached gateway functionality may continue temporarily.
+
+**PostgreSQL is currently a single point of failure.**
+
+## 4. What we need to cover
+
+| Order | Topic |
+|---|---|
+| 1 | PostgreSQL VM sizing and disk partitioning |
+| 2 | Database structure and configuration |
+| 3 | High availability and replication |
+| 4 | Automatic failover |
+| 5 | TLS and company PKI |
+| 6 | Connection pooling |
+| 7 | Backup, WAL and point-in-time recovery |
+| 8 | Monitoring and maintenance |
+
+I suggest we start with **PostgreSQL VM sizing and disk partitioning**, since we just finished the APIM Linux partitioning discussion and you already encountered a PostgreSQL disk placement issue during your lab.
+
+## User
+
+lets begin
+
+
+## Assistant (update)
+
+I’ll check your PostgreSQL VM sizing, disk layout, and the lab notes about where the database files ended up.
+
+## Assistant
+
+# PostgreSQL — Part 1: VM sizing and partitioning
+
+I reviewed your existing Linux documentation. Let's build on what you already designed.
+
+## 1. Current VM specifications
+
+| Resource | Your documentation | My recommendation |
+|---|---|---|
+| Hostname | `wso-apim-database` | Keep |
+| CPU | 4 vCPU | Keep |
+| RAM | 16 GB | Keep, reserve memory |
+| OS disk | 80 GB | Keep |
+| Database disk | 80 GB lab | 150 GB initially |
+| WAL disk | Planned for production | 50 GB initially |
+| Swap | 4 GB | Keep inside LVM |
+| Filesystem | ext4 | Keep |
+
+The proposed data and WAL sizes are starting estimates. We should validate them against actual database growth and transaction volume.
+
+## 2. Recommended disk architecture
+
+```text
+wso-apim-database
+│
+├── Disk 1 — 80 GB (sda)
+│   ├── /boot/efi            1 GB (UEFI)
+│   ├── /boot                2 GB
+│   └── LVM — vg0
+│       ├── lv-root         65 GB   /
+│       ├── lv-swap          4 GB
+│       └── Free space      ~8 GB
+│
+├── Disk 2 — 150 GB (sdb)
+│   └── /var/lib/postgresql
+│       └── PostgreSQL data
+│
+└── Disk 3 — 50 GB (sdc)
+    └── /var/lib/postgresql-wal
+        └── PostgreSQL WAL
+```
+
+The first disk follows the same design we discussed for APIM.
+
+## 3. Why three disks?
+
+| Disk | Purpose | Typical workload |
+|---|---|---|
+| Disk 1 | Ubuntu, packages, system logs | Mixed |
+| Disk 2 | Tables, indexes and database files | Random reads and writes |
+| Disk 3 | Write-Ahead Log (WAL) | Sequential writes |
+
+Separate virtual disks simplify capacity management and isolate filesystem exhaustion. Performance improvements depend on the underlying VMware storage.
+
+## 4. What is WAL?
+
+WAL stands for **Write-Ahead Logging**.
+
+Imagine someone creates an API in WSO2 Publisher.
+
+```text
+          WSO2 Publisher
+                 │
+                 ▼
+             PostgreSQL
+                 │
+                 ▼
+        Write transaction to WAL
+                 │
+                 ▼
+          Confirm transaction
+                 │
+                 ▼
+       Write data pages to disk
+              later
+```
+
+If PostgreSQL crashes before the modified data pages are written, it can replay the WAL during recovery.
+
+WAL is also fundamental to:
+
+- Database replication
+- Crash recovery
+- Point-in-time recovery
+- PostgreSQL high availability
+
+## 5. The issue you experienced in your lab
+
+You documented an important problem in [challenges-pg-disk.md](<C:/Users/Fardin/Documents/ChatGPT/wso2 migration/wso2-docs/linux/docs/challenges-pg-disk.md>).
+
+You installed PostgreSQL before mounting the second disk.
+
+Consequently, PostgreSQL initialized its database on the OS disk, even though the cluster reported `online`.
+
+The correct installation order is:
+
+1. Install Ubuntu.
+2. Configure LVM and swap.
+3. Attach the database and WAL disks.
+4. Partition and format them.
+5. Configure persistent mounts using UUIDs.
+6. Verify the mounts.
+7. Install and initialize PostgreSQL with the intended WAL location.
+
+---
+
+## 6. The next design decision
+
+For the database and WAL disks, we have two options.
+
+| Feature | Standard partition | LVM |
+|---|---|---|
+| Configuration | Simple | More complex |
+| Online expansion | Supported | Supported |
+| Multiple storage devices | Limited | Flexible |
+| Logical volume management | No | Yes |
+| Additional abstraction | Minimal | Yes |
+
+In your existing lab, you used a standard `sdb1` partition for PostgreSQL data.
+
+**The next question worth discussing is whether we should also use LVM for the PostgreSQL data and WAL disks, or keep them as standard partitions.**
+
+## User
+
+make handoff file ud\pdate the docs and push
+
